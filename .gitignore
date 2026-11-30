@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv*/
+.deps/
+.DS_Store
+.qiskit/
+.env
+.env.*
+data/
+results/
+*.qasm
+*.qasm2
+*.qasm3
+*.qpy
+*.pkl
+*.zip
+*.csv

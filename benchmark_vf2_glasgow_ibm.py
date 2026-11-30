@@ -50,9 +50,6 @@ from qiskit import QuantumCircuit
 from qiskit.circuit.library import GraphStateGate, QFTGate, quantum_volume, real_amplitudes
 from qiskit.transpiler import AnalysisPass, PassManager, generate_preset_pass_manager
 from qiskit.transpiler.passes.layout.vf2_layout import VF2LayoutStopReason
-from qiskit_ibm_runtime import QiskitRuntimeService
-
-from glasgow_module import GlasgowLayoutStopReason
 
 
 # ---------------------------------------------------------------------------
@@ -138,6 +135,8 @@ class LayoutStopReasonBridge(AnalysisPass):
         self.direction = direction
 
     def run(self, dag):
+        from glasgow_module import GlasgowLayoutStopReason
+
         if self.direction == "vf2_to_glasgow":
             reason = self.property_set["VF2Layout_stop_reason"]
             if reason is None:
@@ -178,6 +177,8 @@ def build_pipeline(target, transpiler_seed: int, configuration: str):
         seed_transpiler=transpiler_seed,
         # Intentionally leave layout/routing/optimization methods as None.
     )
+    if configuration == "vf2_vf2":
+        return stock
 
     glasgow = generate_preset_pass_manager(
         optimization_level=OPTIMIZATION_LEVEL,
@@ -1032,6 +1033,8 @@ def main() -> int:
     args = parse_args()
     if args.seeds <= 0:
         raise SystemExit("--seeds must be positive")
+
+    from qiskit_ibm_runtime import QiskitRuntimeService
 
     service = (
         QiskitRuntimeService(name=args.account_name)
