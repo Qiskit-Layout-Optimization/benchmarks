@@ -1,0 +1,55 @@
+{
+  "repository": "https://github.com/pnnl/QASMBench",
+  "commit": "357b942396d5c2b7cbc1c229c585a6ef5ccaebac",
+  "license_file": "LICENSE",
+  "circuits": {
+    "qasmbench_bv": {
+      "file": "bv_n140.qasm",
+      "upstream_path": "large/bv_n140/bv_n140.qasm",
+      "width": 140,
+      "sha256": "100b4d69fc11f00dfc27c09e2ccd5661fe6b7183c9e3eb685a78bc2659344ca5"
+    },
+    "qasmbench_qft": {
+      "file": "qft_n160.qasm",
+      "upstream_path": "large/qft_n160/qft_n160.qasm",
+      "width": 160,
+      "sha256": "f386a94358ecd1a634245db452bc8e00f6ea89698632a3ebb25ddec8f0067e0b"
+    },
+    "qasmbench_ghz": {
+      "file": "ghz_n255.qasm",
+      "upstream_path": "large/ghz_n255/ghz_state_n255.qasm",
+      "width": 255,
+      "sha256": "c07df9f7e628b2e33e38d9521f3fe8db5730f413d75e6d372a54427f0d0cde83"
+    },
+    "qasmbench_cat": {
+      "file": "cat_n260.qasm",
+      "upstream_path": "large/cat_n260/cat_n260.qasm",
+      "width": 260,
+      "sha256": "11eecef13fbe9601983789c61fe6c7eb1946e7d457afaf5a78ba621938f0b75d"
+    },
+    "qasmbench_wstate": {
+      "file": "wstate_n380.qasm",
+      "upstream_path": "large/wstate_n380/wstate_n380.qasm",
+      "width": 380,
+      "sha256": "d55e760505c1f96b18b64a0b88e463b45442419e103ea72eeff8de23196fbe2d"
+    },
+    "qasmbench_ising": {
+      "file": "ising_n420.qasm",
+      "upstream_path": "large/ising_n420/ising_n420.qasm",
+      "width": 420,
+      "sha256": "edec5ff2f3a0380db3e073a41cf3046f9196c52b9e57cbd45e5bcd23c0e7feec"
+    },
+    "qasmbench_adder": {
+      "file": "adder_n433.qasm",
+      "upstream_path": "large/adder_n433/adder_n433.qasm",
+      "width": 433,
+      "sha256": "808136ae027cabd653ebfb9dfe016a913e60eecc56de70a9679e241a7b7036ad"
+    }
+  },
+  "excluded_inputs": [
+    {
+      "upstream_path": "large/QAOA_3SAT_N1000_p1/random_QAOA_angles_k3_N1000_p1.qasm",
+      "reason": "Qiskit OpenQASM 2 parser rejected the CX from qubit 325 to itself on line 1400."
+    }
+  ]
+}
