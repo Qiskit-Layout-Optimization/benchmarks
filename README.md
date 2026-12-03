@@ -164,6 +164,24 @@ Calibration and target properties can change, so a fresh snapshot is a new
 experiment. The historical snapshots used in the archived results are identified
 by hash and are kept outside this repository.
 
+`--target-snapshot` also reads the JSON calibration snapshots written by
+`benchmark_vf2_glasgow_ibm.py` (`backend_snapshot.json`). These need no account
+and no pickle. Only standard operations are rebuilt (`cz`, `ecr`, `id`, `rz`,
+`sx`, `x`, `measure`, `reset`, `delay`). Backend-specific extras such as
+`xslow`, `measure_2` and `if_else` are dropped. Dead qubits and couplers keep
+their reported error of 1.0.
+
+`targets/ibm_rensselaer-20261123.json` is an IBM Nighthawk square-lattice
+snapshot: 120 qubits in a 12 × 10 grid with 218 couplers, captured on
+2026-11-23. It has six dead qubits (3, 68, 80, 100, 110, 111) and 14 dead
+couplers:
+
+```sh
+python -m routing_benchmark.runner \
+  --target-snapshot targets/ibm_rensselaer-20261123.json \
+  --algorithms vf2,glasgow,vf3 --modes initial,post --validate
+```
+
 Use `--validate` to record physical gate legality and, where supported, logical
 equivalence. Larger Clifford circuits can use an algebraic check. The general
 numeric check is limited to small active circuits. A structural check can pass
