@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -47,6 +48,10 @@ def layout_fields(candidate: str) -> tuple[str, ...]:
         "vf2_compile_seconds",
         f"{c}_compile_seconds",
         "structural_outcome",
+        "vf2_nll",
+        f"{c}_nll",
+        f"nll_delta_{c}_minus_vf2",
+        "nll_outcome",
     )
 
 
@@ -78,6 +83,21 @@ def _outcome(vf2_values: tuple, glasgow_values: tuple) -> str:
     if vf2_no_worse:
         return "vf2_structural_win"
     return "mixed_tradeoff"
+
+
+# Relative tolerance under which two NLL scores count as equal (float noise).
+NLL_TIE_TOLERANCE = 1e-9
+
+
+def _nll_outcome(vf2_nll, other_nll, candidate: str) -> str:
+    """Which solver's compiled circuit has the lower estimated error (NLL)."""
+    if vf2_nll is None or other_nll is None:
+        return "unscored"
+    if math.isinf(vf2_nll) and math.isinf(other_nll):
+        return "tie"
+    if abs(other_nll - vf2_nll) <= NLL_TIE_TOLERANCE * max(abs(vf2_nll), abs(other_nll), 1.0):
+        return "tie"
+    return f"{candidate}_lower_nll" if other_nll < vf2_nll else "vf2_lower_nll"
 
 
 def compare_routing(run_dir: Path, results: list[dict], methods: list[str]) -> dict:
@@ -220,8 +240,12 @@ def _compare_layout(run_dir: Path, grouped: dict[tuple, dict[str, dict]], candid
         other_depth = _number(other, "final_metrics", "depth")
         vf2_validation = vf2.get("validation") or {}
         other_validation = other.get("validation") or {}
+        vf2_nll = _number(vf2, "error_metrics", "nll")
+        other_nll = _number(other, "error_metrics", "nll")
         outcome = "incomplete"
+        nll_outcome = "incomplete"
         if vf2.get("status") == other.get("status") == "completed":
+            nll_outcome = _nll_outcome(vf2_nll, other_nll, c)
             outcome = _outcome(
                 (vf2_swaps, vf2_2q, vf2_2qd, vf2_depth),
                 (other_swaps, other_2q, other_2qd, other_depth),
@@ -260,6 +284,10 @@ def _compare_layout(run_dir: Path, grouped: dict[tuple, dict[str, dict]], candid
                 "vf2_compile_seconds": vf2.get("compile_wall_seconds"),
                 f"{c}_compile_seconds": other.get("compile_wall_seconds"),
                 "structural_outcome": outcome,
+                "vf2_nll": vf2_nll,
+                f"{c}_nll": other_nll,
+                f"nll_delta_{c}_minus_vf2": _delta(other_nll, vf2_nll),
+                "nll_outcome": nll_outcome,
             }
         )
 
@@ -272,6 +300,7 @@ def _compare_layout(run_dir: Path, grouped: dict[tuple, dict[str, dict]], candid
     return {
         "comparison_count": len(rows),
         "structural_outcomes": dict(Counter(row["structural_outcome"] for row in rows)),
+        "nll_outcomes": dict(Counter(row["nll_outcome"] for row in rows)),
         f"{c}_structural_wins": [
             {"mode": row["mode"], "family": row["family"], "size": row["size"]}
             for row in rows
@@ -285,7 +314,8 @@ def _compare_layout(run_dir: Path, grouped: dict[tuple, dict[str, dict]], candid
         "note": (
             f"Negative {label}-minus-VF2 deltas favor {label}. A structural win requires "
             "a strict SWAP, two-qubit-count, or two-qubit-depth improvement with no metric "
-            "regression. Depth-only changes are reported separately. Calibration scores are excluded."
+            "regression. Depth-only changes are reported separately. Calibration scores are excluded "
+            "from it and reported separately as nll_outcome (lower NLL is better)."
         ),
     }
 

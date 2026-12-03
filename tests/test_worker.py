@@ -101,6 +101,7 @@ class WorkerTests(unittest.TestCase):
                 self.assertIn(expected_initial, result["pass_trace"])
                 self.assertIn(expected_post, result["pass_trace"])
                 self.assertEqual(result["validation"]["target_legality"], "passed")
+                self.assertGreater(result["error_metrics"]["nll"], 0.0)
 
 if __name__ == "__main__":
     unittest.main()

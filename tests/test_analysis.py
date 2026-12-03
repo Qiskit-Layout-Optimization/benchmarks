@@ -136,3 +136,25 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(list(findings), ["candidates"])
             self.assertFalse((run_dir / "comparisons.csv").exists())
             self.assertEqual(findings["candidates"]["vf3"]["structural_outcomes"], {"tie": 1})
+
+    def test_nll_is_compared_separately_from_structure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = Path(directory)
+            for algorithm, nll in (("vf2", 0.5), ("vf3", 0.4)):
+                atomic_write_json(
+                    run_dir / "cases" / f"{algorithm}.json",
+                    {
+                        "mode": "post", "algorithm": algorithm, "status": "completed",
+                        "compiler_seed": 42, "circuit_spec": {"family": "ring", "size": 16},
+                        "routing_swap_delta": 3,
+                        "final_metrics": {"two_qubit_gates": 4, "two_qubit_depth": 4, "depth": 8},
+                        "error_metrics": {"nll": nll},
+                    },
+                )
+
+            vf3 = compare(run_dir)["candidates"]["vf3"]
+            self.assertEqual(vf3["structural_outcomes"], {"tie": 1})
+            self.assertEqual(vf3["nll_outcomes"], {"vf3_lower_nll": 1})
+            with (run_dir / "comparisons_vf3.csv").open(newline="") as stream:
+                (row,) = csv.DictReader(stream)
+            self.assertAlmostEqual(float(row["nll_delta_vf3_minus_vf2"]), -0.1)

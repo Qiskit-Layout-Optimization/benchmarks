@@ -23,7 +23,7 @@ from . import SCHEMA_VERSION
 from .algorithms import Availability, availability, selectors
 from .checkpoints import atomic_write_json, read_json, sha256_file
 from .circuits import CircuitSpec, build_circuit
-from .metrics import circuit_metrics, interaction_graph_metrics
+from .metrics import circuit_metrics, error_metrics, interaction_graph_metrics
 from .target_snapshot import load_target_snapshot, make_heavy_hex_target
 from .team_benchmark import load_team_benchmark
 from .third_party import THIRD_PARTY_WIDTHS, load_third_party
@@ -298,6 +298,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         "peak_rss_raw": peak_rss,
         "selected_initial_mapping": _layout_mapping(compiled, source),
         "final_metrics": circuit_metrics(compiled),
+        "error_metrics": error_metrics(compiled, target),
         "elapsed_seconds": time.perf_counter() - started,
         "hardware_jobs_submitted": 0,
         "simulations_run": 0,

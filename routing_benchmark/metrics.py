@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from typing import Any
 
@@ -73,4 +74,47 @@ def interaction_graph_metrics(circuit) -> dict[str, Any]:
         "connected_components_with_edges": components,
         "unsupported_multi_qubit_operations": unsupported_multi_qubit,
         "edge_weights": {f"{left}-{right}": count for (left, right), count in sorted(weighted_edges.items())},
+    }
+
+
+def error_metrics(circuit, target) -> dict[str, Any]:
+    """Calibration score of a compiled circuit: the old harness's NLL model.
+
+    Each non-directive instruction contributes -log(1 - error) for its operation
+    on its physical qubits (lower is better; estimated_fidelity = exp(-nll)).
+    Instructions without a calibrated error count as error-free and are
+    counted in missing_error_count. An error >= 1 ("dead" hardware) makes nll
+    infinite; nll_excluding_dead leaves those instructions out so such
+    circuits can still be compared.
+    """
+    total = []
+    live = []
+    missing = 0
+    dead = 0
+    for instruction in circuit.data:
+        operation = instruction.operation
+        if getattr(operation, "_directive", False) or not instruction.qubits:
+            continue
+        qargs = tuple(circuit.find_bit(qubit).index for qubit in instruction.qubits)
+        properties_map = target.get(operation.name) or {}
+        properties = properties_map.get(qargs, properties_map.get(None))
+        error = None if properties is None else properties.error
+        if error is None or math.isnan(float(error)):
+            missing += 1
+            continue
+        error = float(error)
+        if error >= 1.0:
+            dead += 1
+            total.append(math.inf)
+        elif error > 0.0:
+            term = -math.log1p(-error)
+            total.append(term)
+            live.append(term)
+    nll = math.fsum(total)
+    return {
+        "nll": nll,
+        "estimated_fidelity": 0.0 if math.isinf(nll) else math.exp(-nll),
+        "nll_excluding_dead": math.fsum(live),
+        "dead_operation_count": dead,
+        "missing_error_count": missing,
     }
