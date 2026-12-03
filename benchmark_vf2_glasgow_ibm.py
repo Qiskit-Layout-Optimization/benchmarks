@@ -15,6 +15,11 @@ This harness measures four pipelines at optimization_level=3:
     glasgow_glasgow
         GlasgowLayout + GlasgowPostLayout
 
+``build_pipeline`` also accepts the VF3 configurations in ``VF3_CONFIGS``
+(``vf3_vf2``, ``vf2_vf3``, ``vf3_vf3``), which need the ``vf3_module`` plugin.
+They are not part of the default sweep below; ``routing_benchmark.runner``
+selects them with ``--algorithms vf3``.
+
 The same transpiler seeds are used for all four configurations.  Results are
 aggregated by circuit and configuration across transpiler seeds; the raw
 per-seed results are retained.
@@ -63,6 +68,22 @@ CONFIGS = (
     "glasgow_vf2",
     "glasgow_glasgow",
 )
+VF3_CONFIGS = (
+    "vf3_vf2",
+    "vf2_vf3",
+    "vf3_vf3",
+)
+
+# Pass names of each solver, and the plugin module defining its stop-reason enum.
+LAYOUT_PASS = {"vf2": "VF2Layout", "glasgow": "GlasgowLayout", "vf3": "VF3Layout"}
+POST_LAYOUT_PASS = {"vf2": "VF2PostLayout", "glasgow": "GlasgowPostLayout", "vf3": "VF3PostLayout"}
+PLUGIN_MODULE = {"glasgow": "glasgow_module", "vf3": "vf3_module"}
+
+
+def configuration_solvers(configuration: str) -> tuple[str, str]:
+    """(layout solver, post-layout solver) of a configuration name."""
+    layout_solver, post_solver = configuration.split("_")
+    return layout_solver, post_solver
 
 RAW_FIELDS = [
     "timestamp_utc",
@@ -130,45 +151,45 @@ class LayoutStopReasonBridge(AnalysisPass):
 
     def __init__(self, direction: str):
         super().__init__()
-        if direction not in {"vf2_to_glasgow", "glasgow_to_vf2"}:
+        source, _, destination = direction.partition("_to_")
+        if {source, destination} not in ({"vf2", "glasgow"}, {"vf2", "vf3"}):
             raise ValueError(direction)
         self.direction = direction
+        self.source = source
+        self.destination = destination
+
+    @staticmethod
+    def _stop_reason_enum(solver: str):
+        if solver == "vf2":
+            return VF2LayoutStopReason
+        import importlib
+
+        module = importlib.import_module(PLUGIN_MODULE[solver])
+        return getattr(module, f"{LAYOUT_PASS[solver]}StopReason")
 
     def run(self, dag):
-        from glasgow_module import GlasgowLayoutStopReason
-
-        if self.direction == "vf2_to_glasgow":
-            reason = self.property_set["VF2Layout_stop_reason"]
-            if reason is None:
-                translated = None
-            elif reason is VF2LayoutStopReason.SOLUTION_FOUND:
-                translated = GlasgowLayoutStopReason.SOLUTION_FOUND
-            else:
-                translated = GlasgowLayoutStopReason.NO_SOLUTION_FOUND
-            self.property_set["GlasgowLayout_stop_reason"] = translated
-
+        found_enum = self._stop_reason_enum(self.destination)
+        reason = self.property_set[f"{LAYOUT_PASS[self.source]}_stop_reason"]
+        if reason is None:
+            translated = None
+        elif reason.name == "SOLUTION_FOUND":
+            translated = found_enum.SOLUTION_FOUND
         else:
-            reason = self.property_set["GlasgowLayout_stop_reason"]
-            if reason is None:
-                translated = None
-            elif reason is GlasgowLayoutStopReason.SOLUTION_FOUND:
-                translated = VF2LayoutStopReason.SOLUTION_FOUND
-            else:
-                translated = VF2LayoutStopReason.NO_SOLUTION_FOUND
-            self.property_set["VF2Layout_stop_reason"] = translated
-
+            translated = found_enum.NO_SOLUTION_FOUND
+        self.property_set[f"{LAYOUT_PASS[self.destination]}_stop_reason"] = translated
         return None
 
 
 def build_pipeline(target, transpiler_seed: int, configuration: str):
-    """Build one of the four controlled pipelines.
+    """Build one of the controlled pipelines.
 
-    The stock and all-Glasgow preset managers are built with the same Target,
-    optimization level, and transpiler seed.  We then replace only the layout,
-    routing, and optimization stages needed for the selected factorial cell.
+    The stock and all-Glasgow (or all-VF3) preset managers are built with the
+    same Target, optimization level, and transpiler seed.  We then replace only
+    the layout, routing, and optimization stages needed for the selected
+    factorial cell.
     """
 
-    if configuration not in CONFIGS:
+    if configuration not in CONFIGS + VF3_CONFIGS:
         raise ValueError(f"Unknown configuration: {configuration}")
 
     stock = generate_preset_pass_manager(
@@ -180,34 +201,33 @@ def build_pipeline(target, transpiler_seed: int, configuration: str):
     if configuration == "vf2_vf2":
         return stock
 
-    glasgow = generate_preset_pass_manager(
+    layout_solver, post_solver = configuration_solvers(configuration)
+    solver = layout_solver if layout_solver != "vf2" else post_solver
+    plugin = generate_preset_pass_manager(
         optimization_level=OPTIMIZATION_LEVEL,
         target=target,
         seed_transpiler=transpiler_seed,
-        layout_method="glasgow",
-        routing_method="glasgow",
-        optimization_method="glasgow",
+        layout_method=solver,
+        routing_method=solver,
+        optimization_method=solver,
     )
 
     # Start with stock Qiskit for every non-solver stage.
     pm = stock
 
-    use_glasgow_layout = configuration.startswith("glasgow_")
-    use_glasgow_post = configuration.endswith("_glasgow")
+    if layout_solver != "vf2":
+        pm.layout = plugin.layout
 
-    if use_glasgow_layout:
-        pm.layout = glasgow.layout
-
-    if use_glasgow_post:
-        pm.routing = glasgow.routing
-        pm.optimization = glasgow.optimization
+    if post_solver != "vf2":
+        pm.routing = plugin.routing
+        pm.optimization = plugin.optimization
 
     # Mixed pipelines need the equivalent layout result under the key expected
     # by their routing-stage PostLayout condition.
-    if configuration == "vf2_glasgow":
-        pm.post_layout = PassManager([LayoutStopReasonBridge("vf2_to_glasgow")])
-    elif configuration == "glasgow_vf2":
-        pm.post_layout = PassManager([LayoutStopReasonBridge("glasgow_to_vf2")])
+    if layout_solver != post_solver:
+        pm.post_layout = PassManager(
+            [LayoutStopReasonBridge(f"{layout_solver}_to_{post_solver}")]
+        )
 
     return pm
 
@@ -551,16 +571,12 @@ def make_callback():
             "ms": elapsed_ms,
         }
 
-        if name == "VF2Layout":
-            status = _enum_name(ps["VF2Layout_stop_reason"])
-            event["status"] = status
-            state["layout_events"].append(event.copy())
-        elif name == "GlasgowLayout":
-            status = _enum_name(ps["GlasgowLayout_stop_reason"])
+        if name in LAYOUT_PASS.values():
+            status = _enum_name(ps[f"{name}_stop_reason"])
             event["status"] = status
             state["layout_events"].append(event.copy())
 
-        if name in {"VF2PostLayout", "GlasgowPostLayout"}:
+        if name in POST_LAYOUT_PASS.values():
             strict = bool(getattr(pass_obj, "strict_direction", False))
             event["strict"] = strict
 
@@ -568,7 +584,7 @@ def make_callback():
                 status = _enum_name(ps["VF2PostLayout_stop_reason"])
                 success = status == "SOLUTION_FOUND"
             else:
-                found = ps["GlasgowPostLayout_found"]
+                found = ps[f"{name}_found"]
                 success = bool(found)
                 status = "SOLUTION_FOUND" if success else "NO_BETTER_OR_NO_SOLUTION"
 
@@ -582,8 +598,9 @@ def make_callback():
 
 
 def validate_trace(configuration: str, state: dict[str, Any]) -> None:
-    expected_layout = "GlasgowLayout" if configuration.startswith("glasgow_") else "VF2Layout"
-    expected_post = "GlasgowPostLayout" if configuration.endswith("_glasgow") else "VF2PostLayout"
+    layout_solver, post_solver = configuration_solvers(configuration)
+    expected_layout = LAYOUT_PASS[layout_solver]
+    expected_post = POST_LAYOUT_PASS[post_solver]
 
     layout_names = [e["name"] for e in state["layout_events"]]
     if layout_names != [expected_layout]:
@@ -636,8 +653,7 @@ def validate_trace(configuration: str, state: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 def run_one(case: CircuitCase, target, backend_name: str, seed: int, configuration: str) -> dict[str, Any]:
-    layout_solver = "glasgow" if configuration.startswith("glasgow_") else "vf2"
-    post_solver = "glasgow" if configuration.endswith("_glasgow") else "vf2"
+    layout_solver, post_solver = configuration_solvers(configuration)
 
     row: dict[str, Any] = {field: "" for field in RAW_FIELDS}
     row.update(

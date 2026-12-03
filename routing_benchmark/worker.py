@@ -237,9 +237,10 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
                 key = str(key)
                 if key.startswith(("VF2", "VF3", "Glasgow")):
                     trace["properties"][key] = _json_value(value)
-            if pass_name in {"VF2PostLayout", "GlasgowPostLayout"}:
+            if pass_name in {"VF2PostLayout", "GlasgowPostLayout", "VF3PostLayout"}:
                 stop_reason = _status_token(property_set.get(f"{pass_name}_stop_reason"))
-                if team and pass_name == "GlasgowPostLayout":
+                # The plugin post-layout passes record ``<pass>_found``, not a stop reason.
+                if team and pass_name in {"GlasgowPostLayout", "VF3PostLayout"}:
                     stop_reason = team_trace["post_events"][-1]["status"]
                 trace["post_events"].append({
                     "pass": pass_name,

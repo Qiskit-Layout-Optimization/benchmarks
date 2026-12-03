@@ -121,7 +121,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--circuit", type=parse_circuit, action="append", help="Explicit FAMILY:WIDTH case. Repeat to select several.")
     parser.add_argument("--validate", action="store_true", help="Check target legality and logical equivalence where supported")
     parser.add_argument("--modes", help="Comma-separated VF2/Glasgow layout stages: initial,post")
-    parser.add_argument("--algorithms", help="Comma-separated layout solvers: vf2,glasgow")
+    parser.add_argument("--algorithms", help="Comma-separated layout solvers: vf2,glasgow,vf3. Each is compared with vf2")
     parser.add_argument("--routing-methods", help="Compare these Qiskit routing-stage plugins with a fixed initial layout. First method is the baseline.")
     parser.add_argument("--case-timeout", type=float, default=30.0)
     parser.add_argument("--circuit-seed", type=int, default=2026)

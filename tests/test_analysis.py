@@ -88,3 +88,51 @@ class ComparisonTests(unittest.TestCase):
             with (run_dir / "comparisons.csv").open(newline="") as stream:
                 (row,) = csv.DictReader(stream)
             self.assertEqual(row["glasgow_logical_equivalence"], "failed")
+
+    def test_each_candidate_solver_is_compared_with_vf2(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = Path(directory)
+            for algorithm, swaps in (("vf2", 4), ("glasgow", 4), ("vf3", 2)):
+                atomic_write_json(
+                    run_dir / "cases" / f"{algorithm}.json",
+                    {
+                        "mode": "post",
+                        "algorithm": algorithm,
+                        "status": "completed",
+                        "compiler_seed": 42,
+                        "circuit_spec": {"family": "ring", "size": 16},
+                        "routing_swap_delta": swaps,
+                        "final_metrics": {"two_qubit_gates": 4, "two_qubit_depth": 4, "depth": 8},
+                    },
+                )
+
+            findings = compare(run_dir)
+            self.assertEqual(findings["structural_outcomes"], {"tie": 1})
+            vf3 = findings["candidates"]["vf3"]
+            self.assertEqual(vf3["structural_outcomes"], {"vf3_structural_win": 1})
+            self.assertEqual(len(vf3["vf3_structural_wins"]), 1)
+            with (run_dir / "comparisons_vf3.csv").open(newline="") as stream:
+                (row,) = csv.DictReader(stream)
+            self.assertEqual(row["swap_delta_vf3_minus_vf2"], "-2")
+            with (run_dir / "comparisons.csv").open(newline="") as stream:
+                (row,) = csv.DictReader(stream)
+            self.assertNotIn("vf3_status", row)
+
+    def test_vf3_only_run_writes_no_glasgow_comparison(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = Path(directory)
+            for algorithm in ("vf2", "vf3"):
+                atomic_write_json(
+                    run_dir / "cases" / f"{algorithm}.json",
+                    {
+                        "mode": "initial", "algorithm": algorithm, "status": "completed",
+                        "compiler_seed": 42, "circuit_spec": {"family": "ring", "size": 16},
+                        "routing_swap_delta": 0,
+                        "final_metrics": {"two_qubit_gates": 4, "two_qubit_depth": 4, "depth": 8},
+                    },
+                )
+
+            findings = compare(run_dir)
+            self.assertEqual(list(findings), ["candidates"])
+            self.assertFalse((run_dir / "comparisons.csv").exists())
+            self.assertEqual(findings["candidates"]["vf3"]["structural_outcomes"], {"tie": 1})

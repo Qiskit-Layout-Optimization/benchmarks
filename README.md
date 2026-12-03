@@ -63,11 +63,31 @@ python -m routing_benchmark.runner \
 python -m routing_benchmark.analyze results/layout-200
 ```
 
+To add VF3, also clone vf3lib next to the plugins checkout, then reinstall the
+plugin. vf3lib is header-only, so there is nothing to build. The plugin and
+vf3lib changes that add VF3 are not committed yet, so they cannot be pinned
+like the commits above; use local checkouts that contain them.
+
+```sh
+git clone https://github.com/Qiskit-Layout-Optimization/vf3lib.git .deps/vf3lib
+GLASGOW_SOLVER_DIR="$PWD/.deps/glasgow-subgraph-solver" VF3LIB_DIR="$PWD/.deps/vf3lib" \
+  python -m pip install --no-build-isolation --no-deps ./.deps/plugins
+python -m routing_benchmark.runner \
+  --synthetic-heavy-hex 11 --circuit pauli_two_design:200 \
+  --algorithms vf2,glasgow,vf3 --modes initial,post --validate \
+  --case-timeout 90 --output results/layout-200-vf3
+python -m routing_benchmark.analyze results/layout-200-vf3
+```
+
+Each candidate is compared with VF2: Glasgow in `comparisons.csv`, VF3 in
+`comparisons_vf3.csv`, and `findings.json` lists VF3 under `candidates`.
+
 For a stock VF2-only baseline, pass `--algorithms vf2`. Each two-solver run
 writes `comparisons.csv` with input depth, final depth, two-qubit operations,
 explicit routing SWAPs, timings, and validation status. The legacy entry point
 `benchmark_vf2_glasgow_ibm.py` remains available and compares all four
-initial/post-layout combinations.
+initial/post-layout combinations. Its `build_pipeline` also accepts `vf3_vf2`,
+`vf2_vf3` and `vf3_vf3`.
 
 ## Circuit sources
 

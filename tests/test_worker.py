@@ -78,5 +78,29 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("no VF3Layout", result["algorithm_availability"]["reason"])
 
 
+    def test_vf3_plugin_through_team_pipeline(self):
+        from importlib.util import find_spec
+
+        if find_spec("vf3_module") is None:
+            self.skipTest("vf3_module plugin is not installed")
+        script = Path(__file__).resolve().parents[1] / "benchmark_vf2_glasgow_ibm.py"
+        for mode, expected_initial, expected_post in (
+            ("initial", "VF3Layout", "VF2PostLayout"),
+            ("post", "VF2Layout", "VF3PostLayout"),
+        ):
+            with self.subTest(mode=mode):
+                result = run_case({
+                    "case_id": f"vf3-{mode}", "mode": mode, "algorithm": "vf3",
+                    "circuit_spec": {"family": "star", "size": 8, "seed": 7},
+                    "compiler_seed": 42, "synthetic_heavy_hex": 3, "validate_compilation": True,
+                    "team_benchmark": str(script),
+                })
+                self.assertEqual(result["status"], "completed", result.get("error"))
+                self.assertEqual(result["algorithm_availability"]["reason"], "Team VF3 plugin")
+                self.assertTrue(result["initial_pass_executed"])
+                self.assertIn(expected_initial, result["pass_trace"])
+                self.assertIn(expected_post, result["pass_trace"])
+                self.assertEqual(result["validation"]["target_legality"], "passed")
+
 if __name__ == "__main__":
     unittest.main()

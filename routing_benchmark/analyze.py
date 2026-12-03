@@ -11,40 +11,46 @@ from pathlib import Path
 from .checkpoints import atomic_write_json, read_json
 
 
-FIELDS = (
-    "mode",
-    "family",
-    "size",
-    "circuit_id",
-    "source_topology",
-    "input_depth",
-    "input_two_qubit_depth",
-    "vf2_status",
-    "glasgow_status",
-    "vf2_target_legality",
-    "glasgow_target_legality",
-    "vf2_logical_equivalence",
-    "glasgow_logical_equivalence",
-    "vf2_initial_solution",
-    "glasgow_initial_solution",
-    "vf2_post_solution",
-    "glasgow_post_solution",
-    "vf2_swaps",
-    "glasgow_swaps",
-    "swap_delta_glasgow_minus_vf2",
-    "vf2_two_qubit_gates",
-    "glasgow_two_qubit_gates",
-    "two_qubit_gate_delta_glasgow_minus_vf2",
-    "vf2_two_qubit_depth",
-    "glasgow_two_qubit_depth",
-    "two_qubit_depth_delta_glasgow_minus_vf2",
-    "vf2_depth",
-    "glasgow_depth",
-    "depth_delta_glasgow_minus_vf2",
-    "vf2_compile_seconds",
-    "glasgow_compile_seconds",
-    "structural_outcome",
-)
+def layout_fields(candidate: str) -> tuple[str, ...]:
+    """comparisons.csv columns for VF2 against one candidate layout solver."""
+    c = candidate
+    return (
+        "mode",
+        "family",
+        "size",
+        "circuit_id",
+        "source_topology",
+        "input_depth",
+        "input_two_qubit_depth",
+        "vf2_status",
+        f"{c}_status",
+        "vf2_target_legality",
+        f"{c}_target_legality",
+        "vf2_logical_equivalence",
+        f"{c}_logical_equivalence",
+        "vf2_initial_solution",
+        f"{c}_initial_solution",
+        "vf2_post_solution",
+        f"{c}_post_solution",
+        "vf2_swaps",
+        f"{c}_swaps",
+        f"swap_delta_{c}_minus_vf2",
+        "vf2_two_qubit_gates",
+        f"{c}_two_qubit_gates",
+        f"two_qubit_gate_delta_{c}_minus_vf2",
+        "vf2_two_qubit_depth",
+        f"{c}_two_qubit_depth",
+        f"two_qubit_depth_delta_{c}_minus_vf2",
+        "vf2_depth",
+        f"{c}_depth",
+        f"depth_delta_{c}_minus_vf2",
+        "vf2_compile_seconds",
+        f"{c}_compile_seconds",
+        "structural_outcome",
+    )
+
+
+FIELDS = layout_fields("glasgow")
 
 
 def _number(result: dict, group: str, key: str):
@@ -170,7 +176,7 @@ def compare(run_dir: Path) -> dict:
 
     grouped: dict[tuple, dict[str, dict]] = {}
     for result in results:
-        if result.get("algorithm") not in {"vf2", "glasgow"}:
+        if not result.get("algorithm"):
             continue
         spec = result.get("circuit_spec") or {}
         profile = spec.get("profile") or {}
@@ -181,27 +187,45 @@ def compare(run_dir: Path) -> dict:
         )
         grouped.setdefault(key, {})[result["algorithm"]] = result
 
+    # Every non-VF2 solver is compared with VF2. Glasgow keeps the original file
+    # and findings keys; other solvers get comparisons_<solver>.csv and a
+    # findings["candidates"][<solver>] entry.
+    present = {algorithm for pair in grouped.values() for algorithm in pair} - {"vf2"}
+    others = sorted(present - {"glasgow"})
+    findings = _compare_layout(run_dir, grouped, "glasgow") if "glasgow" in present or not others else {}
+    if others:
+        findings["candidates"] = {
+            candidate: _compare_layout(run_dir, grouped, candidate) for candidate in others
+        }
+    atomic_write_json(run_dir / "findings.json", findings)
+    return findings
+
+
+def _compare_layout(run_dir: Path, grouped: dict[tuple, dict[str, dict]], candidate: str) -> dict:
+    c = candidate
     rows = []
     for (mode, family, size, circuit_id, _), pair in sorted(grouped.items()):
+        if "vf2" not in pair and c not in pair:
+            continue
         vf2 = pair.get("vf2", {})
-        glasgow = pair.get("glasgow", {})
-        source = vf2.get("source_metrics") or glasgow.get("source_metrics") or {}
+        other = pair.get(c, {})
+        source = vf2.get("source_metrics") or other.get("source_metrics") or {}
         vf2_swaps = vf2.get("routing_swap_delta", vf2.get("maximum_observed_swaps"))
-        glasgow_swaps = glasgow.get("routing_swap_delta", glasgow.get("maximum_observed_swaps"))
+        other_swaps = other.get("routing_swap_delta", other.get("maximum_observed_swaps"))
         vf2_2q = _number(vf2, "final_metrics", "two_qubit_gates")
-        glasgow_2q = _number(glasgow, "final_metrics", "two_qubit_gates")
+        other_2q = _number(other, "final_metrics", "two_qubit_gates")
         vf2_2qd = _number(vf2, "final_metrics", "two_qubit_depth")
-        glasgow_2qd = _number(glasgow, "final_metrics", "two_qubit_depth")
+        other_2qd = _number(other, "final_metrics", "two_qubit_depth")
         vf2_depth = _number(vf2, "final_metrics", "depth")
-        glasgow_depth = _number(glasgow, "final_metrics", "depth")
+        other_depth = _number(other, "final_metrics", "depth")
         vf2_validation = vf2.get("validation") or {}
-        glasgow_validation = glasgow.get("validation") or {}
+        other_validation = other.get("validation") or {}
         outcome = "incomplete"
-        if vf2.get("status") == glasgow.get("status") == "completed":
+        if vf2.get("status") == other.get("status") == "completed":
             outcome = _outcome(
                 (vf2_swaps, vf2_2q, vf2_2qd, vf2_depth),
-                (glasgow_swaps, glasgow_2q, glasgow_2qd, glasgow_depth),
-            )
+                (other_swaps, other_2q, other_2qd, other_depth),
+            ).replace("glasgow_", f"{c}_")
         rows.append(
             {
                 "mode": mode,
@@ -212,44 +236,46 @@ def compare(run_dir: Path) -> dict:
                 "input_depth": source.get("depth"),
                 "input_two_qubit_depth": source.get("two_qubit_depth"),
                 "vf2_status": vf2.get("status", "missing"),
-                "glasgow_status": glasgow.get("status", "missing"),
+                f"{c}_status": other.get("status", "missing"),
                 "vf2_target_legality": vf2_validation.get("target_legality"),
-                "glasgow_target_legality": glasgow_validation.get("target_legality"),
+                f"{c}_target_legality": other_validation.get("target_legality"),
                 "vf2_logical_equivalence": vf2_validation.get("logical_equivalence"),
-                "glasgow_logical_equivalence": glasgow_validation.get("logical_equivalence"),
+                f"{c}_logical_equivalence": other_validation.get("logical_equivalence"),
                 "vf2_initial_solution": vf2.get("initial_solution_found"),
-                "glasgow_initial_solution": glasgow.get("initial_solution_found"),
+                f"{c}_initial_solution": other.get("initial_solution_found"),
                 "vf2_post_solution": vf2.get("post_solution_found"),
-                "glasgow_post_solution": glasgow.get("post_solution_found"),
+                f"{c}_post_solution": other.get("post_solution_found"),
                 "vf2_swaps": vf2_swaps,
-                "glasgow_swaps": glasgow_swaps,
-                "swap_delta_glasgow_minus_vf2": _delta(glasgow_swaps, vf2_swaps),
+                f"{c}_swaps": other_swaps,
+                f"swap_delta_{c}_minus_vf2": _delta(other_swaps, vf2_swaps),
                 "vf2_two_qubit_gates": vf2_2q,
-                "glasgow_two_qubit_gates": glasgow_2q,
-                "two_qubit_gate_delta_glasgow_minus_vf2": _delta(glasgow_2q, vf2_2q),
+                f"{c}_two_qubit_gates": other_2q,
+                f"two_qubit_gate_delta_{c}_minus_vf2": _delta(other_2q, vf2_2q),
                 "vf2_two_qubit_depth": vf2_2qd,
-                "glasgow_two_qubit_depth": glasgow_2qd,
-                "two_qubit_depth_delta_glasgow_minus_vf2": _delta(glasgow_2qd, vf2_2qd),
+                f"{c}_two_qubit_depth": other_2qd,
+                f"two_qubit_depth_delta_{c}_minus_vf2": _delta(other_2qd, vf2_2qd),
                 "vf2_depth": vf2_depth,
-                "glasgow_depth": glasgow_depth,
-                "depth_delta_glasgow_minus_vf2": _delta(glasgow_depth, vf2_depth),
+                f"{c}_depth": other_depth,
+                f"depth_delta_{c}_minus_vf2": _delta(other_depth, vf2_depth),
                 "vf2_compile_seconds": vf2.get("compile_wall_seconds"),
-                "glasgow_compile_seconds": glasgow.get("compile_wall_seconds"),
+                f"{c}_compile_seconds": other.get("compile_wall_seconds"),
                 "structural_outcome": outcome,
             }
         )
 
-    with (run_dir / "comparisons.csv").open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=FIELDS)
+    name = "comparisons.csv" if c == "glasgow" else f"comparisons_{c}.csv"
+    with (run_dir / name).open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=layout_fields(c))
         writer.writeheader()
         writer.writerows(rows)
-    findings = {
+    label = "Glasgow" if c == "glasgow" else c.upper()
+    return {
         "comparison_count": len(rows),
         "structural_outcomes": dict(Counter(row["structural_outcome"] for row in rows)),
-        "glasgow_structural_wins": [
+        f"{c}_structural_wins": [
             {"mode": row["mode"], "family": row["family"], "size": row["size"]}
             for row in rows
-            if row["structural_outcome"] == "glasgow_structural_win"
+            if row["structural_outcome"] == f"{c}_structural_win"
         ],
         "vf2_structural_wins": [
             {"mode": row["mode"], "family": row["family"], "size": row["size"]}
@@ -257,13 +283,11 @@ def compare(run_dir: Path) -> dict:
             if row["structural_outcome"] == "vf2_structural_win"
         ],
         "note": (
-            "Negative Glasgow-minus-VF2 deltas favor Glasgow. A structural win requires "
+            f"Negative {label}-minus-VF2 deltas favor {label}. A structural win requires "
             "a strict SWAP, two-qubit-count, or two-qubit-depth improvement with no metric "
             "regression. Depth-only changes are reported separately. Calibration scores are excluded."
         ),
     }
-    atomic_write_json(run_dir / "findings.json", findings)
-    return findings
 
 
 def main() -> None:

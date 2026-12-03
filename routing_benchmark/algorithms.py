@@ -37,6 +37,11 @@ def availability(name: str, *, team_plugin: bool = False) -> Availability:
         return Availability(name, True, "External Glasgow solver is available", str(executable))
 
     if name == "vf3":
+        if team_plugin:
+            from importlib.util import find_spec
+
+            available = find_spec("vf3_module") is not None
+            return Availability(name, available, "Team VF3 plugin" if available else "Team VF3 plugin is missing")
         value = os.environ.get("QISKIT_VF3_EXECUTABLE")
         try:
             from qiskit.transpiler.passes import VF3Layout, VF3PostLayout  # type: ignore
