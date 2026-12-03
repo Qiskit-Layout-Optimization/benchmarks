@@ -63,13 +63,16 @@ python -m routing_benchmark.runner \
 python -m routing_benchmark.analyze results/layout-200
 ```
 
-To add VF3, also clone vf3lib next to the plugins checkout, then reinstall the
-plugin. vf3lib is header-only, so there is nothing to build. The plugin and
-vf3lib changes that add VF3 are not committed yet, so they cannot be pinned
-like the commits above; use local checkouts that contain them.
+To add VF3, also clone the Qiskit-Layout-Optimization fork of vf3lib next to
+the plugins checkout, move the plugins checkout to the commit that adds VF3,
+and reinstall the plugin. vf3lib is header-only, so there is nothing to build.
+That plugin commit needs vf3lib to install, so the Glasgow-only setup above
+keeps the earlier plugin pin.
 
 ```sh
 git clone https://github.com/Qiskit-Layout-Optimization/vf3lib.git .deps/vf3lib
+git -C .deps/vf3lib checkout --detach c3fd66925faa3888daf47a0acb2fa28ebc313fd4
+git -C .deps/plugins checkout --detach 5e30139b238a6cfe79c254b6e3e5b31ccfbf020e
 GLASGOW_SOLVER_DIR="$PWD/.deps/glasgow-subgraph-solver" VF3LIB_DIR="$PWD/.deps/vf3lib" \
   python -m pip install --no-build-isolation --no-deps ./.deps/plugins
 python -m routing_benchmark.runner \
