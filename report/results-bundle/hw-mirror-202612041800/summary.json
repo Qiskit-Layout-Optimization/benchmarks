@@ -1,0 +1,57 @@
+{
+  "baseline": "vf2_vf2",
+  "configs": {
+    "blind_vf2": {
+      "circuits": 19,
+      "losses_vs_vf2_vf2": 12,
+      "mean_measured_success": 0.07580921052631578,
+      "mean_predicted_fidelity": 0.21362452590368414,
+      "mean_predicted_fidelity_with_idle": 0.1758516937120142,
+      "mean_success_minus_vf2_vf2": -0.07671710526315789,
+      "wins_vs_vf2_vf2": 1
+    },
+    "vf2_glasgow": {
+      "circuits": 19,
+      "losses_vs_vf2_vf2": 6,
+      "mean_measured_success": 0.15905921052631578,
+      "mean_predicted_fidelity": 0.45272481280568116,
+      "mean_predicted_fidelity_with_idle": 0.3581252079720879,
+      "mean_success_minus_vf2_vf2": 0.0065328947368420995,
+      "wins_vs_vf2_vf2": 9
+    },
+    "vf2_vf2": {
+      "circuits": 19,
+      "losses_vs_vf2_vf2": 0,
+      "mean_measured_success": 0.1525263157894737,
+      "mean_predicted_fidelity": 0.40128516697853767,
+      "mean_predicted_fidelity_with_idle": 0.3260615278089082,
+      "mean_success_minus_vf2_vf2": 0.0,
+      "wins_vs_vf2_vf2": 0
+    },
+    "vf2_vf3": {
+      "circuits": 19,
+      "losses_vs_vf2_vf2": 7,
+      "mean_measured_success": 0.14392105263157895,
+      "mean_predicted_fidelity": 0.4022784904884781,
+      "mean_predicted_fidelity_with_idle": 0.351414786723631,
+      "mean_success_minus_vf2_vf2": -0.00860526315789474,
+      "wins_vs_vf2_vf2": 8
+    }
+  },
+  "idle_term_available": true,
+  "model_gate_only": {
+    "layout_gap_correlation": 0.4010843731867348,
+    "layout_pairs": 53,
+    "layout_pairs_sign_agreement": 0.6792452830188679,
+    "median_measured_over_predicted": 0.08737226030954215,
+    "spearman_predicted_vs_measured": 0.5248008450240991
+  },
+  "model_with_idle": {
+    "layout_gap_correlation": 0.47742338685305424,
+    "layout_pairs": 55,
+    "layout_pairs_sign_agreement": 0.6181818181818182,
+    "median_measured_over_predicted": 0.12637679870284263,
+    "spearman_predicted_vs_measured": 0.7495362478482956
+  },
+  "spearman_predicted_vs_measured": 0.5248008450240991
+}

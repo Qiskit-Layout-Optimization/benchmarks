@@ -1,0 +1,11 @@
+{
+  "completed_utc": "2026-12-04T01:38:23.485664+00:00",
+  "hardware_jobs_submitted": 0,
+  "run_dir": "results/final-seed44-heavyhex11",
+  "schema": "routing-benchmark-v1",
+  "simulations_run": 0,
+  "status_counts": {
+    "completed": 960
+  },
+  "total_case_checkpoints": 960
+}

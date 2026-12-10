@@ -1,0 +1,12 @@
+{
+  "completed_utc": "2026-12-04T18:00:31.824659+00:00",
+  "hardware_jobs_submitted": 0,
+  "run_dir": "results/idle-seed43-nighthawk-mendeley",
+  "schema": "routing-benchmark-v1",
+  "simulations_run": 0,
+  "status_counts": {
+    "completed": 671,
+    "timeout": 1
+  },
+  "total_case_checkpoints": 672
+}

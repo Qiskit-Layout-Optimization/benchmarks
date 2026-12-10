@@ -1,0 +1,735 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage{xurl} % Allow long URLs in the bibliography to wrap cleanly
+\usepackage{flushend} % Balance the last page of the two-column draft
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\IEEEoverridecommandlockouts
+
+\begin{document}
+\pagestyle{plain}
+
+\title{Beyond VF2++: Integrating and Evaluating Alternative Subgraph Isomorphism Solvers in Qiskit}
+
+\author{
+  \IEEEauthorblockN{
+    Sanjay Chari\textsuperscript{*},
+    Jun Tan\textsuperscript{*},
+    Haven Cook\textsuperscript{*},
+    Ethan Rapa\textsuperscript{*}
+  }
+  \IEEEauthorblockA{Department of Computer Science, Rensselaer Polytechnic Institute, Troy, NY, USA}
+  \thanks{\textsuperscript{*}These authors contributed equally to this work.}
+}
+
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+Quantum circuit layout maps logical qubits onto physical qubits while accounting for limited connectivity and device-specific gate errors. We extend Qiskit's transpilation framework with the Glasgow Subgraph Solver and VF3-Light (VF3L), implemented as external plugins with calibration-aware costs, operation feasibility, and bounded search, and compare them with Qiskit's VF2++ at the initial-layout and post-layout stages while retaining LightSABRE routing. Across five compiler seeds on a calibration snapshot of the 120-qubit \texttt{ibm\_rensselaer} device, Glasgow post-layout lowers the estimated negative log-fidelity for 111 circuits and raises it for 10 (mean reduction 4.8\%, and 18\% above 60 qubits) at a median compile-time overhead of 6\%. A 20\,s search limit with VF2++ fallback removes every compilation timeout. VF3L does not improve on VF2++. On \texttt{ibm\_rensselaer}, calibration-aware layout clearly outperforms a calibration-blind control, and in a 40-qubit graph state with identical native gates, Glasgow's placement raised the mean leaf stabilizer from 0.12 to 0.39. In mirror circuits of 10 to 60 qubits, Glasgow's smaller estimated advantage over VF2++ was not resolved. Adding idle decoherence to the fidelity estimate raises its rank correlation with measured success from 0.75 to 0.87, and a dynamical-decoupling rule derived from it, with its threshold fixed in advance, came within one point of the best per-circuit choice. Noisy simulation follows the estimate closely but overstates hardware success by a gap that grows with width.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Graph matching algorithms, hardware-aware layout optimization, quantum circuit compilation, quantum circuit transpilation, qubit mapping, subgraph isomorphism
+\end{IEEEkeywords}
+
+
+\section{Introduction}
+\label{sec:introduction}
+
+Quantum circuits are expressed using logical qubits, whereas IBM quantum hardware permits two-qubit operations only between specific pairs of physical qubits~\cite{li2019sabre}. Compilation therefore assigns logical qubits to physical qubits; when no assignment accommodates every interaction directly, routing inserts SWAP operations that increase depth and two-qubit gate count. Qiskit first searches for a layout that avoids these SWAPs, formulated as subgraph isomorphism between the circuit's interaction graph and the device's coupling graph, using VF2++~\cite{juttner2018vf2pp,javadiabhari2024qiskit}. The \texttt{VF2Layout} pass searches for an initial mapping and ranks candidates by calibrated error~\cite{qiskitVF2Layout}; if it fails, SABRE-based placement and LightSABRE routing take over~\cite{li2019sabre,zou2024lightsabre}. The \texttt{VF2PostLayout} pass then searches for a lower-error relabeling of the routed circuit, after routing and again after optimization~\cite{qiskitVF2PostLayout}.
+
+Other subgraph isomorphism algorithms explore candidate mappings differently. The Glasgow Subgraph Solver prunes infeasible assignments by constraint propagation~\cite{mccreesh2020glasgow}, and VF3-Light (VF3L) trades some of VF3's look-ahead pruning for cheaper search steps~\cite{carletti2018vf3,carletti2019vf3light}. We incorporate both into Qiskit through external transpiler plugins and extend their native solvers to search for minimum-cost embeddings under calibration-derived operation costs and hardware feasibility constraints, using incumbent bounds to prune. The plugins replace only the VF2++ searches at the initial-layout and post-layout stages, so they can be compared with VF2++ without maintaining a separate Qiskit fork.
+
+We compare the solvers on graph-state constructions, Quantum Volume, quantum Fourier transforms, variational circuits, Pauli Two Design, QASMBench programs~\cite{li2022qasmbench}, MQT Bench circuits~\cite{quetschlich2023mqtbench}, and proxies built from published interaction counts~\cite{schiattarella2021dataset}, on synthetic heavy-hex devices and a calibration snapshot of IBM's 120-qubit \texttt{ibm\_rensselaer}. We then execute circuits on \texttt{ibm\_rensselaer} and simulate them with a matched noise model. Glasgow's advantage is concentrated in wide circuits on hardware with defective qubits and couplers, where its post-layout refinement reduces estimated error by up to 18\% on average; small circuits and uniform devices mostly tie. On hardware, calibration-aware placement clearly matters, while the smaller differences between Glasgow and VF2++ in mirror circuits were not resolved.
+
+Our contributions are fourfold: (i)~Qiskit-compatible Glasgow and VF3L plugins for the layout stages; (ii)~calibration-aware, instruction-aware minimum-cost search in both engines, with a restarting rescue search for dead hardware and a time limit with VF2++ fallback for Glasgow; (iii)~a reproducible evaluation that separates initial placement from post-layout refinement and records classical and quantum resource use; and (iv)~validation of the fidelity estimate on hardware and in noisy simulation, its extension with idle decoherence, and its use to decide when dynamical decoupling helps. Figure~\ref{fig:workflow} summarizes the workflow.
+
+\section{Background}
+\label{sec:background}
+
+\subsection{Hardware Graphs and Calibration Weights}
+\label{subsec:hardware_graph}
+
+A qubit can occupy a state $\alpha|0\rangle+\beta|1\rangle$ with $|\alpha|^2+|\beta|^2=1$~\cite{Dirac_1939}, and a circuit arranges single- and two-qubit gates on logical wires without assigning them to device locations~\cite{nielsen2010quantum}. IBM's Nighthawk architecture places 120 qubits on a $12\times10$ nearest-neighbor lattice with 218 couplers and indices $v_{r,c}=10r+c$~\cite{ibmNighthawk2025,ibmNighthawkLattice}; \texttt{ibm\_rensselaer} follows this topology. Its connectivity is a graph $G_H=(V_H,E_H)$, and Qiskit's \texttt{Target} adds instruction availability per qubit or ordered pair, with calibrated errors and durations~\cite{qiskitTarget25}. For a gate $g$ on physical operands $\mathbf{v}$ with error probability $p_{g,\mathbf{v}}<1$, the additive cost
+\begin{equation}
+  w(g,\mathbf{v})=-\log\!\left(1-p_{g,\mathbf{v}}\right)
+  \label{eq:gate_cost}
+\end{equation}
+can be summed over a candidate mapping. The sum is an estimate from calibration data, not a measured fidelity, and an unavailable instruction cannot be made feasible by a low weight.
+
+\subsection{Subgraph Isomorphism}
+\label{subsec:subgraph_solvers}
+
+A circuit's interaction graph $G_C=(V_C,E_C)$ has logical qubits as vertices and an edge for each interacting pair. A SWAP-free layout is an injective $f:V_C\rightarrow V_H$ with
+\begin{equation}
+  (u,v)\in E_C\ \Longrightarrow\ (f(u),f(v))\in E_H,
+  \label{eq:embedding_constraint}
+\end{equation}
+possibly with further gate-type or direction constraints; a calibration-aware search must also rank the feasible embeddings. VF2 extends partial assignments that pass structural feasibility checks~\cite{cordella2004vf2}, and VF2++ refines its ordering and pruning~\cite{juttner2018vf2pp}. Glasgow narrows candidate domains by constraint propagation~\cite{mccreesh2020glasgow}; VF3 adds ordering and look-ahead heuristics for large, dense graphs~\cite{carletti2018vf3}, which VF3L partly removes~\cite{carletti2019vf3light}. Under finite search limits, the solvers need not find the same feasible layouts.
+
+\subsection{Layout, Routing, and Post-Layout in Qiskit}
+\label{subsec:qiskit_workflow}
+
+Qiskit's preset pipeline separates layout, routing, translation to native operations, and optimization~\cite{javadiabhari2024qiskit,qiskitTranspiler25}. At optimization level 3, \texttt{VF2Layout} first searches for a SWAP-free embedding; otherwise \texttt{SabreLayout} chooses a placement through forward and backward routing trials, and LightSABRE inserts SWAPs~\cite{li2019sabre,zou2024lightsabre}. Qiskit then reconsiders the physical assignment without rerouting: a routing-stage \texttt{VF2PostLayout} search with \texttt{strict\_direction=False} uses average calibration costs before translation, and a final search with \texttt{strict\_direction=True} after optimization must respect the exact supported instructions and operand order~\cite{qiskitVF2PostLayout,qiskitTranspiler25}.
+
+\subsection{Benchmark Circuits}
+\label{subsec:circuit_benchmarks}
+
+Our workloads cover the quantum Fourier transform~\cite{coppersmith2002approximatefouriertransformuseful} and reversible arithmetic~\cite{shor1997polynomial}; variational circuits for VQE and QAOA~\cite{peruzzo2014vqe,farhi2014qaoa} and quantum feature maps~\cite{havlicek2019feature}; GHZ, W, and graph states, used in measurement-based computation and error correction~\cite{hein2004graphstates}; IQP sampling circuits~\cite{bremner2011iqp}; and randomized Pauli Two Design and Quantum Volume circuits~\cite{qiskitPauliTwoDesign,cross2019quantumvolume}. QASMBench~\cite{li2022qasmbench} and MQT Bench~\cite{quetschlich2023mqtbench} supply further application programs.
+
+% =====================================================================
+\section{Methodology}
+\label{sec:methodology}
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+  node distance=3.2mm and 2.5mm,
+  box/.style={draw=black!55, rounded corners=1.5pt, align=center, font=\scriptsize,
+              inner sep=2.5pt, minimum height=6.5mm, text width=#1},
+  box/.default=22mm,
+  stage/.style={box=17mm, fill=black!5},
+  arr/.style={-{Latex[length=1.6mm]}, black!65, line width=0.5pt}]
+  \node[box=78mm] (src) {Circuit sources: generated families, QASMBench, MQT Bench,
+    interaction-count proxies, mirror circuits $C\,C^{-1}$};
+  \node[stage, below=5mm of src.south west, anchor=north west] (lay) {Initial layout\\VF2++, Glasgow,\\or VF3L};
+  \node[stage, right=of lay] (rt) {LightSABRE\\routing\\(unchanged)};
+  \node[stage, right=of rt] (post) {Post-layout\\VF2++, Glasgow,\\or VF3L};
+  \node[stage, right=of post] (opt) {Translation,\\optimization};
+  \node[draw=black!40, dashed, rounded corners=2pt, inner sep=2pt,
+        fit=(lay)(rt)(post)(opt), label={[font=\scriptsize\itshape, anchor=north west, inner sep=1pt]south west:Qiskit level-3 transpiler}] (tp) {};
+  \node[box=78mm, below=6mm of tp] (tgt) {Compiled circuit and \texttt{Target} snapshot
+    (gate errors, durations, $T_1$, $T_2$)};
+  \node[box=24mm, below=of tgt.south west, anchor=north west] (nll) {Estimated NLL\\gate + idle terms};
+  \node[box=24mm, right=of nll] (aer) {Aer noisy simulation\\10--20 qubits};
+  \node[box=24mm, right=of aer] (ibm) {IBM Runtime batch\\DD off / on, tagged};
+  \node[box=78mm, below=of aer] (ana) {Analysis: paired NLL change, measured success $P(0\cdots0)$,
+    model accuracy, DD rule, shot scaling, queue / QPU / CPU / memory};
+  \draw[arr] (src) -- (src |- tp.north);
+  \draw[arr] (lay) -- (rt); \draw[arr] (rt) -- (post); \draw[arr] (post) -- (opt);
+  \draw[arr] (tp) -- (tgt);
+  \draw[arr] (nll.north |- tgt.south) -- (nll);
+  \draw[arr] (aer.north |- tgt.south) -- (aer);
+  \draw[arr] (ibm.north |- tgt.south) -- (ibm);
+  \draw[arr] (nll) -- (nll |- ana.north);
+  \draw[arr] (aer) -- (ana);
+  \draw[arr] (ibm) -- (ibm |- ana.north);
+\end{tikzpicture}
+\caption{Experimental workflow. Only the layout searches change between configurations; routing, translation, and optimization are Qiskit's own. Every compiled circuit is scored, and selected circuits are simulated and executed.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{Calibration-Aware Matching}
+\label{subsec:matching_objective}
+
+Glasgow and VF3L share one C++ interface that extracts gate counts, instruction availability, and calibration errors from the circuit and \texttt{Target}, so that both score mappings exactly as Qiskit's VF2++ passes do.
+
+For an assignment $f$ of logical qubits to physical
+qubits, the mapping objective is
+\begin{equation}
+\begin{split}
+C(f) ={}&
+\sum_{u\in V_C} n_1(u)w_1(f(u))\\
+&+\sum_{(u,v)\in E_C}
+n_2(u,v)w_2(f(u),f(v)),
+\end{split}
+\label{eq:mapping_objective}
+\end{equation}
+where $n_1(u)$ and $n_2(u,v)$ count single-qubit and
+directed two-qubit operations, respectively.
+The weights $w_1$ and $w_2$ are obtained from
+hardware error estimates using the transformation
+in Eq.~\eqref{eq:gate_cost}. The initial-layout search and the routing-stage post-layout search (\texttt{strict\_direction=False}) use VF2's \emph{average} score, in which the weights are average calibrated errors of each physical qubit or connection. The final post-layout search (\texttt{strict\_direction=True}) uses the \emph{exact} score: costs are accumulated for the specific instructions present in the circuit, whose availability and operand ordering must also be preserved.
+
+A missing operation makes an assignment infeasible
+in the strict search. Physical qubits and couplers whose reported error probability is at least one are treated as dead: they receive a large finite penalty $D=10^9$, so any mapping that avoids them is preferred. Missing error estimates
+contribute zero cost, and when no calibration errors
+are supplied the average-cost search constructs
+topology-derived weights.
+
+The objective is additive and nonnegative. Extending an injective partial mapping $M:U\rightarrow V_H$ ($U\subseteq V_C$) by an unassigned $u$ placed on an unused $p$ adds
+\begin{equation}
+\Delta C(u,p\mid M) = n_1(u)w_1(p)+\!\!\sum_{v\in N(u)\cap U}\!\! c_2(u,v;p,M(v)),
+\label{eq:incremental_cost}
+\end{equation}
+where $N(u)$ is the set of logical neighbors of $u$ and $c_2(u,v;p,q)=n_2(u,v)w_2(p,q)+n_2(v,u)w_2(q,p)$. A partial mapping whose accumulated cost cannot improve the incumbent can therefore be pruned.
+
+\subsection{Extensions to the Glasgow Subgraph Solver}
+\label{subsec:glasgow_modifications}
+
+Glasgow originally addresses structural matching
+using constraint propagation and backtracking.
+We extend its search interface to evaluate
+calibration-dependent costs while constructing
+candidate assignments, so that it solves each layout problem as a minimum-cost injective subgraph homomorphism. Vertex and pair callbacks
+supply additional feasibility conditions and the
+incremental objective in
+Eq.~\eqref{eq:incremental_cost}. Each search branch
+maintains a partial cost, and a complete mapping
+updates the incumbent only when it achieves a
+lower value. In post-layout mode, the routed circuit's current layout supplies the initial incumbent, so Glasgow reports only mappings that improve on it.
+
+\paragraph*{Cost-ordered search with a rescue pass}
+The first search examines candidate physical
+vertices in ascending incremental cost, while
+retaining Glasgow's existing ordering as a
+tie-breaker, and runs without restarts. This finds the best mapping on most instances, but on \texttt{ibm\_rensselaer} it can commit early to a choice that leaves no route around dead hardware. On one routed 36-qubit circuit it spent its whole budget of 30 million calls without finding a mapping that avoided dead couplers, whereas Glasgow's default search with Luby restarts~\cite{luby1993restarts} solved the same instance about 8{,}000 times faster. Restarts are worse on clean instances, however. Therefore, only if the first search
+does not obtain a mapping below the dead-hardware penalty $D$, and
+has not established that no mapping
+exists, a second \emph{rescue} search uses Glasgow's Luby
+restart schedule, bounded by the best objective found so far.
+
+\paragraph*{Time limit with VF2++ fallback}
+Because Glasgow is exact, on circuits that nearly fill the device it can spend minutes proving that no SWAP-free mapping exists. Each Glasgow call therefore has a wall-clock limit $T$, 20\,s by default, shared by both searches. When the limit expires, the stock VF2++ pass that Glasgow replaced runs exactly as Qiskit would run it, both layouts are scored with Glasgow's objective, and VF2++'s layout is kept unless Glasgow's is strictly better. A timeout therefore never yields a worse layout than VF2++ under the search objective. Section~\ref{subsec:results_time} motivates the 20\,s default.
+
+Algorithm~\ref{alg:glasgow_weighted} summarizes the search for pattern $P$, target $H$, and initial bound $b_0$ ($\infty$ without an incumbent); the result $R$ records whether the search completed or ran out of time.
+
+\begin{algorithm}[!t]
+\caption{Calibration-aware Glasgow search}
+\label{alg:glasgow_weighted}
+\begin{algorithmic}[1]
+\Require Pattern $P$, target $H$, objective $C$, bound $b_0$, time limit $T$
+\State $R\gets\Call{Glasgow}{P,H,C,b_0,\text{cost-first},T}$
+\If{$R$ contains a mapping}
+  \State $b\gets C(R)$
+\Else
+  \State $b\gets b_0$
+\EndIf
+\If{$b\ge D$ \textbf{and not} ($R$ contains no mapping \textbf{and} is complete) \textbf{and} time remains}
+  \State $R'\gets\Call{Glasgow}{P,H,C,b,\text{Luby},T}$
+  \If{$R'$ contains a mapping}
+    \State $R\gets R'$
+  \EndIf
+\EndIf
+\If{the time limit $T$ expired}
+  \State $V\gets\Call{VF2PP}{P,H}$ \Comment{stock Qiskit pass}
+  \If{$R$ has no mapping \textbf{or} $C(V)\le C(R)$}
+    \State \Return $V$
+  \EndIf
+\EndIf
+\State \Return $R$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Extensions to VF3-Light}
+\label{subsec:vf3l_modifications}
+
+For VF3L we added an objective-aware matching engine to the VF3 library (Algorithm~\ref{alg:vf3l_weighted}). It keeps \texttt{VF3LightSubState}'s candidate generation and structural checks, verifies the required operations for each candidate pair $(u,p)$, and computes its incremental cost $\delta$. Candidates whose accumulated cost would reach the incumbent $b$ are rejected, the rest are explored in increasing $\delta$, and limits on search extensions and improving solutions bound the computation.
+
+\begin{algorithm}[!t]
+\caption{Objective-aware VF3L matching}
+\label{alg:vf3l_weighted}
+\begin{algorithmic}[1]
+\Require Initial state $S_0$, initial bound $b_0$
+\State $b\gets b_0$; $f^\star\gets\varnothing$
+\State \Call{Search}{$S_0,0$}
+\State \Return $f^\star$
+\Function{Search}{$S,c$}
+  \If{$S$ is a complete mapping}
+    \State $b\gets c$; $f^\star\gets M_S$
+    \State \Return \Call{TrialLimitReached}{}
+  \EndIf
+  \If{$S$ has no feasible extension}
+    \State \Return \textbf{false}
+  \EndIf
+  \State $A\gets\varnothing$
+  \ForAll{$(u,p)\in\Call{Candidates}{S}$}
+    \If{\Call{Feasible}{$S,u,p$}}
+      \State $\delta\gets\Delta C(u,p\mid M_S)$
+      \If{$c+\delta<b$}
+        \State Add $(u,p,\delta)$ to $A$
+      \EndIf
+    \EndIf
+  \EndFor
+  \State Sort $A$ by increasing $\delta$
+  \ForAll{$(u,p,\delta)\in A$}
+    \If{$c+\delta\ge b$}
+      \State \textbf{continue}
+    \EndIf
+    \If{\Call{CallLimitReached}{}}
+      \State \Return \textbf{true}
+    \EndIf
+    \State $S'\gets\Call{Extend}{S,u,p}$
+    \If{\Call{Search}{$S',c+\delta$}}
+      \State \Return \textbf{true}
+    \EndIf
+  \EndFor
+  \State \Return \textbf{false}
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Qiskit Compiler Integration}
+\label{subsec:qiskit_integration}
+
+\texttt{GlasgowLayout}, \texttt{GlasgowPostLayout}, \texttt{VF3Layout}, and \texttt{VF3PostLayout} are Qiskit analysis passes backed by native C++ extensions. They are installed as external transpiler stage plugins, \texttt{glasgow} and \texttt{vf3}, that reproduce Qiskit~2.5's preset pass managers and change one thing: every \texttt{VF2Layout} or \texttt{VF2PostLayout} is replaced by the corresponding pass at the same point~\cite{qiskitTranspiler25}. In post-layout, the existing assignment is the initial bound, so a replacement is accepted only if it is cheaper. Solver-specific pass conditions prevent a failed search from applying a stale mapping.
+
+\subsection{Solver Configurations}
+\label{subsec:solver_configurations}
+
+The benchmark compares four configurations against the VF2++ baseline (\texttt{vf2\_vf2}): Glasgow or VF3L replacing VF2++ for initial layout only, or for post-layout only (\texttt{vf2\_glasgow}, \texttt{vf2\_vf3}). The hardware experiments use the baseline, the two post-layout configurations, and a calibration-blind control. All comparisons use matched circuits, targets, and transpiler seeds, and LightSABRE routing throughout, so differences come from the layout searches alone. The calibration-blind control compiles with stock VF2++ against a copy of the \texttt{Target} whose error rates are removed, with dead hardware still marked.
+
+\subsection{Estimated Fidelity With Idle Decoherence}
+\label{subsec:nll}
+
+Compiled circuits are compared by their negative log-fidelity (NLL), the sum of Eq.~\eqref{eq:gate_cost} over every gate and measurement of the final circuit. The estimated fidelity is $e^{-\mathrm{NLL}}$, so lower NLL is better. An operation on dead hardware makes the NLL infinite, so comparisons rank first by the number of operations on dead hardware and then by NLL over live hardware.
+
+The gate term ignores decoherence while qubits wait between operations. We therefore added an idle term. Each compiled circuit is scheduled as late as possible with the \texttt{Target}'s gate durations. For each qubit, idle time is counted only between its first and last operation, since a qubit waiting in $|0\rangle$ before its first gate does not decay. An idle interval of length $t$ contributes
+\begin{equation}
+  w_{\mathrm{idle}}(t) = -\log \frac{3 + e^{-t/T_1} + 2e^{-t/T_2}}{6},
+  \label{eq:idle_cost}
+\end{equation}
+the negative log average fidelity~\cite{nielsen2002fidelity} of a thermal-relaxation channel with $T_2 \le 2T_1$. This is the same fidelity measure as the randomized-benchmarking gate errors. Time spent inside gates is not added again, because the gate errors already include it. The idle term is used only for scoring; every layout search still minimizes gate costs.
+
+\subsection{Compilation Benchmark}
+\label{subsec:benchmark}
+
+\paragraph*{Targets}
+We use a calibration snapshot of \texttt{ibm\_rensselaer} captured on 2026-11-23. Six of its qubits and 14 of its couplers are dead. For the idle term, the snapshot was extended with per-qubit $T_1$ and $T_2$ from the backend's calibration history at the capture time; its gate errors are unchanged. We also use synthetic heavy-hex devices of distance 11 (291 qubits) and 21 (1{,}081 qubits), generated by Qiskit's \texttt{GenericBackendV2} with seeded random error rates and no dead hardware.
+
+\paragraph*{Workloads}
+\emph{Generated circuits:} 27 families, including those of Section~\ref{subsec:circuit_benchmarks} and planted rings, stars, trees, and lattice patches, at 10 to 100 qubits, plus a smaller team-defined suite (212 circuits on \texttt{ibm\_rensselaer}, 160 on heavy-hex 11). \emph{Interaction-count proxies:} 112 circuits of 2 to 15 qubits from the Mendeley Circuit Mapping dataset~\cite{schiattarella2021dataset}, which records only CX pair counts, so each proxy applies them in a fixed order. \emph{Large programs:} QASMBench~\cite{li2022qasmbench} programs of 140 to 433 qubits and a 1{,}000-qubit MQT Bench W-state~\cite{quetschlich2023mqtbench}, on heavy-hex 21.
+
+\paragraph*{Protocol}
+Each case is one circuit, target, compiler seed, mode, and solver; in \emph{initial} mode the solver replaces \texttt{VF2Layout}, in \emph{post} mode both \texttt{VF2PostLayout} passes. Only pass-manager construction and execution are timed (wall time, process CPU time, and peak resident memory), and every output is checked for gate legality and, where feasible, logical equivalence. Cases that exceed the per-case timeout (90\,s, or 300\,s for QASMBench) are recorded as incomplete. The full benchmark was repeated with compiler seeds 42 to 46 on a laptop (Intel Core i9-12900H, 8 worker processes). For timing, seed 42 was rerun with the time limit installed on a dedicated node with a 72-core Arm Neoverse-V2 CPU, with 8 worker processes pinned to 8 cores and one thread per worker.
+
+\paragraph*{Statistics}
+Each solver is paired with VF2++ on the same circuit, mode, and seed. A circuit counts as \emph{better} or \emph{worse} when its seeds agree, otherwise tied; we report these counts with a two-sided sign test, the mean relative NLL change with a bootstrap 95\% interval~\cite{efron1979bootstrap}, and the median compile-time ratio.
+
+\subsection{Hardware Experiments}
+\label{subsec:hardware}
+
+All hardware experiments ran on \texttt{ibm\_rensselaer} through Qiskit IBM Runtime's \texttt{SamplerV2}, with measurement and gate twirling disabled. Runs A--D were compiled with compiler seed 42 against a \texttt{Target} read from the live backend minutes before submission. Table~\ref{tab:hw_runs} lists them. Every job carries the project tag \texttt{capstone-layout}.
+
+\paragraph*{Placement studies (P1--P4)}
+After screening candidates in local simulation and compilation pilots, P1 and P2 compared VF2++ and Glasgow post-layout on a 16-qubit double star (two connected hubs with seven leaves each) and a 20-qubit star; both arms started from the same LightSABRE-routed circuit. P3 crossed the two native gate sequences of P2 with the two physical placements, relabeling physical operands while retaining the operations and logical output order, to isolate the effect of placement. P4 prepared a 40-qubit star graph state without applying its inverse; for hub $h$ and leaves $i=1,\dots,39$ it measured the local stabilizers $X_iZ_h$ and the global hub stabilizer $X_h\prod_i Z_i$ in two measurement bases~\cite{hein2004graphstates}, all of which ideally equal $+1$. Each arm or setting used four blocks of 1{,}024 shots; we report mean bit accuracy and the all-zero rate with 95\% intervals from 10{,}000 block-stratified bootstrap resamples of whole shots~\cite{efron1979bootstrap}.
+
+\paragraph*{Mirror-circuit runs (A--D)}
+To test whether lower estimated NLL yields higher measured success across many circuits, we executed mirror circuits $C\,C^{-1}$~\cite{proctor2022mirror}, with a barrier between the two halves. The ideal output is the all-zeros string, so the success probability $P(0\cdots0)$ can be measured at any width. Runs A--C used eight families at 20, 40, and 60 qubits: rings, stars, planted trees, path graph states, excitation-preserving and EfficientSU2 ansatzes, one-layer Pauli Two Design, and a ZZ feature map. Run D used four of these families (one-layer Pauli Two Design, planted trees, rings, and path graph states) at 10, 12, 14, 16, 18, 20, 30, and 40 qubits, to span the widths both simulation and hardware can reach. Circuits whose best estimated fidelity fell below a floor were omitted. Each circuit received 4{,}000 shots and was submitted twice, in random order within one IBM Runtime batch; identical compiled circuits from different configurations were executed once.
+
+\paragraph*{Dynamical decoupling}
+In runs C and D every compiled circuit was executed in two arms, with dynamical decoupling (DD)~\cite{viola1999dd} off and with IBM Runtime's DD on (\texttt{XX} sequence). The arms share the compiled circuits and alternate job by job within one batch, so calibration drift affects both alike. The DD effect is the paired change in success on identical circuits. Run C was used to choose a rule for enabling DD; run D tests that rule with its threshold fixed in advance.
+
+\begin{table}[!t]
+\centering
+\caption{Hardware experiments on \texttt{ibm\_rensselaer}. G: Glasgow post, V: VF2++, F: VF3L post, B: calibration-blind.}
+\label{tab:hw_runs}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Run & Date (UTC) & Circuits & Widths & Configs & DD \\
+\midrule
+P1 & 12-02 & double-star mirror & 16 & V, G & off \\
+P2 & 12-02 & star mirror & 20 & V, G & off \\
+P3 & 12-03 & P2 crossed replay & 20 & $2\times2$ & off \\
+P4 & 12-03 & star graph state & 40 & V, G & off \\
+A & 12-04 & 23 mirrors & 20--60 & V, G, F, B & off \\
+B & 12-04 & 19 mirrors & 20--60 & V, G, F, B & off \\
+C & 12-05 & 18 mirrors & 20--60 & V, G, B & off, on \\
+D & 12-10 & 32 mirrors & 10--40 & V, G & off, on \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Noisy Simulation and Shot Scaling}
+\label{subsec:sim_protocol}
+
+Every run~D circuit of 10 to 20 qubits was simulated with Qiskit Aer~0.17.0~\cite{qiskitAerSimulator} using a noise model built by \texttt{NoiseModel.from\_backend} from the same \texttt{Target} the circuits were compiled against, captured minutes before submission. The model applies each gate's depolarizing and thermal-relaxation error and the readout error, and we inserted the idle periods of the as-late-as-possible schedule as explicit delays so that thermal relaxation also acts on idle qubits. Inactive physical qubits were dropped, so each circuit was simulated on exactly its active qubits with the statevector method, 1{,}000 shots, and seed 2026. Simulation ran on 64 cores of the Neoverse-V2 node, disjoint from the cores used by the timing benchmark.
+
+To study shot scaling, we resampled the run~D hardware counts and the simulated counts without replacement at 25 to 2{,}000 shots, 200 times per circuit and shot count, and compared the spread of the estimated success with the binomial prediction. The two submissions of each run~D circuit give an independent check for drift between repeats.
+
+% =====================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Estimated Fidelity Relative to VF2++}
+\label{subsec:results_nll}
+
+Table~\ref{tab:bench} summarizes the five-seed benchmark under the gate-only NLL. Glasgow post-layout is the strongest configuration on \texttt{ibm\_rensselaer}, improving 111 circuits and worsening 10, with a mean NLL reduction of 4.8\% for a median compile-time overhead of 6\%. VF3L post-layout improves less, and VF3L initial layout is worse than VF2++ on average.
+
+\begin{table*}[t]
+\centering
+\caption{Five-seed comparison with VF2++ (gate-only NLL). B/T/W counts circuits better, tied, and worse than VF2++. $\Delta$NLL is the mean relative change with its bootstrap 95\% interval; negative values are improvements. Time is the median compile-time ratio to VF2++.}
+\label{tab:bench}
+\small
+\begin{tabular}{@{}lllrrrr@{}}
+\toprule
+Target / workloads & Mode & Solver & B / T / W & Sign-test $p$ & $\Delta$NLL (\%) & Time \\
+\midrule
+\texttt{ibm\_rensselaer} / generated & post    & Glasgow & 111 / 91 / 10 & $1\times10^{-22}$ & $-4.78$ [$-6.65$, $-3.06$] & 1.06 \\
+                                     & post    & VF3L    & 83 / 97 / 32  & $2\times10^{-6}$  & $-1.27$ [$-2.62$, $-0.02$] & 0.95 \\
+                                     & initial & Glasgow & 40 / 149 / 9  & $9\times10^{-6}$  & $-1.95$ [$-2.98$, $-1.04$] & 1.04 \\
+                                     & initial & VF3L    & 25 / 161 / 26 & 1.0               & $+1.99$ [$+0.14$, $+4.61$] & 0.98 \\
+\midrule
+Heavy-hex 11 / generated & post    & Glasgow & 26 / 130 / 4  & $6\times10^{-5}$ & $-0.23$ [$-0.43$, $-0.03$] & 1.04 \\
+                         & post    & VF3L    & 10 / 132 / 18 & 0.18 & $+0.03$ [$-0.15$, $+0.20$] & 0.95 \\
+                         & initial & Glasgow & 20 / 129 / 11 & 0.15 & $-0.28$ [$-0.67$, $+0.12$] & 1.03 \\
+                         & initial & VF3L    & 17 / 121 / 22 & 0.52 & $+0.27$ [$-0.22$, $+0.84$] & 0.98 \\
+\midrule
+\texttt{ibm\_rensselaer} / proxies & post    & Glasgow & 4 / 106 / 2 & 0.69 & $-0.01$ [$-0.03$, $+0.01$] & 1.01 \\
+                                   & initial & Glasgow & 8 / 99 / 5  & 0.58 & $+0.03$ [$-0.01$, $+0.09$] & 1.01 \\
+\midrule
+Heavy-hex 21 / large programs & post    & Glasgow & 6 / 1 / 1 & 0.12 & $-0.98$ [$-1.59$, $-0.39$] & 3.00 \\
+                              & post    & VF3L    & 1 / 3 / 4 & 0.38 & $+1.09$ [$-0.08$, $+3.15$] & 0.55 \\
+                              & initial & Glasgow & 4 / 3 / 0 & 0.12 & $-3.28$ [$-5.44$, $-0.96$] & 1.74 \\
+                              & initial & VF3L    & 4 / 4 / 0 & 0.12 & $-2.35$ [$-4.04$, $-0.57$] & 0.91 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_nll_by_width.pdf}
+\caption{Per-circuit change in estimated NLL relative to VF2++ on \texttt{ibm\_rensselaer}, averaged over five seeds. Each marker is one circuit; lines connect the means of 20-qubit width bands. Values below zero are improvements. Two VF3L initial-layout outliers above $+60\%$ are drawn at the axis edge with their values.}
+\label{fig:nll_width}
+\end{figure*}
+
+\paragraph*{Circuit width}
+Table~\ref{tab:size} and Fig.~\ref{fig:nll_width} show that the benefit grows with circuit width. At 30 qubits or fewer there are many good placements, and VF2++'s bounded search already finds the best one; the proxy circuits, all of at most 15 qubits, tie in about 95\% of cases. Wide circuits occupy most of the device and must avoid its dead hardware, which is where an exact search pays off. VF3L's results show the cost of stopping at an acceptable match: above 60 qubits its initial layouts are 5.0\% worse than VF2++'s, and several of its 60-qubit layouts place operations on dead hardware.
+
+\begin{table}[t]
+\centering
+\caption{\texttt{ibm\_rensselaer} results by circuit width (gate-only NLL, five seeds).}
+\label{tab:size}
+\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Configuration & Width & B / T / W & $\Delta$NLL (\%) & Time \\
+\midrule
+Glasgow post    & $\le 30$ & 22 / 77 / 0 & $-0.34$  & 1.02 \\
+                & 31--60   & 40 / 12 / 5 & $-7.58$  & 1.15 \\
+                & $> 60$   & 49 / 2 / 5  & $-17.97$ & 1.14 \\
+\midrule
+Glasgow initial & $\le 30$ & 10 / 89 / 0 & $-0.10$  & 1.03 \\
+                & 31--60   & 13 / 35 / 8 & $-2.29$  & 1.06 \\
+                & $> 60$   & 17 / 25 / 1 & $-6.79$  & 1.03 \\
+\midrule
+VF3L post       & $> 60$   & 32 / 9 / 15 & $-1.58$  & 0.93 \\
+VF3L initial    & $> 60$   & 8 / 33 / 15 & $+5.02$  & 0.99 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph*{Device heterogeneity}
+On the uniform synthetic heavy-hex device, Glasgow post-layout improves consistently but by only 0.2\%. On \texttt{ibm\_rensselaer}, with its dead qubits and couplers, the improvement is about 20 times larger.
+
+\paragraph*{Placement stage}
+Post-layout gains more than initial layout. After routing, the circuit that will execute, including its SWAPs, is fixed, so the post-layout search minimizes the actual cost of that circuit. The initial-layout search minimizes an estimate made before routing.
+
+\paragraph*{Structural metrics}
+Glasgow's improvements come from choosing better-calibrated qubits, not from shorter circuits (Table~\ref{tab:structure}). It never changed the number of routing SWAPs, and the two-qubit gate count changed in at most 2.5\% of seed-level pairs. Circuit depth changed in about 14\% of post-layout pairs on \texttt{ibm\_rensselaer}, in both directions and almost equally often, because a relabeled layout can alter how later optimization passes schedule single-qubit gates. VF3L initial layout is the exception: in 53 pairs on \texttt{ibm\_rensselaer} it found no mapping without SWAPs where VF2++ did, so routing added SWAPs and two-qubit gates. The interaction-count proxies were structurally identical under every solver. An earlier structure-only version of this benchmark agreed: 412 of 443 complete Glasgow--VF2++ pairs tied on structure and depth~\cite{layoutBenchmarkArchive}.
+
+All compiled circuits passed target legality, and logical equivalence was confirmed where it could be checked; MQT QCEC~\cite{burgholzer2020qcec} also verified a 200-qubit Pauli Two Design compiled by both solvers and detected an injected error.
+
+\begin{table}[t]
+\centering
+\caption{Structural changes relative to VF2++ on \texttt{ibm\_rensselaer} (generated circuits), over seed-level pairs with both runs complete: fewer / same / more than VF2++.}
+\label{tab:structure}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrccc@{}}
+\toprule
+Configuration & Pairs & SWAPs & Two-qubit gates & Depth \\
+\midrule
+Glasgow initial & 990  & 0 / 990 / 0   & 5 / 985 / 0   & 15 / 955 / 20 \\
+Glasgow post    & 1059 & 0 / 1059 / 0  & 1 / 1056 / 2  & 82 / 910 / 67 \\
+VF3L initial    & 1060 & 0 / 1007 / 53 & 5 / 1002 / 53 & 10 / 972 / 78 \\
+VF3L post       & 1060 & 0 / 1060 / 0  & 1 / 1058 / 1  & 81 / 913 / 66 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Rescoring With Idle Decoherence}
+\label{subsec:results_idle}
+
+Every case was recompiled and scored with the idle term of Eq.~\eqref{eq:idle_cost}. For the 4{,}105 cases that matched the original runs, the gate-only NLL was identical, so any change comes from the scoring alone. On \texttt{ibm\_rensselaer}, Glasgow post-layout remains clearly better than VF2++ (109 better, 78 tied, 25 worse; mean $-4.4\%$, $p=10^{-13}$), as does Glasgow initial (40/146/10, $-1.7\%$); VF3L post improves 87 and worsens 40 ($-1.0\%$), and VF3L initial remains worse ($+2.5\%$). On heavy-hex 11, Glasgow post-layout's small gain becomes a small loss (8/132/20, $+0.4\%$). The large-program results are mixed and too often incomplete to interpret.
+
+
+\subsection{Compilation Time and Bounded Search}
+\label{subsec:results_time}
+
+\paragraph*{Without a time limit}
+Glasgow's median overhead is 3--6\% on \texttt{ibm\_rensselaer} and heavy-hex 11, rising to 1.7$\times$ (initial) and 3.0$\times$ (post) on the large programs. Its distribution has a long tail: 91 Glasgow cases reached the per-case timeout across the five seeds, while VF3L never did. Seventy of them were initial-layout searches on the same 14 circuits of 60 to 100 qubits, which timed out on every seed: these nearly fill the 120-qubit device, so usually no SWAP-free mapping exists, and proving that is what takes the time. Most of the rest were post-layout searches on the 140- to 1{,}000-qubit programs. We set the 20\,s default from these runs: nearly all of Glasgow's 675 seed-level wins over VF2++ (669) finished well within it, searches that ran to the per-case timeout never improved on VF2++, and a 5\,s limit discarded two large wins ($-30\%$ and $-47\%$ NLL).
+
+\paragraph*{With the time limit}
+Rerunning the 91 timed-out cases with the 20\,s limit completed all of them; the 75 initial-layout cases matched VF2++'s NLL, and of the 16 post-layout cases 2 improved, 11 tied, and 3 were 1--2\% worse. We then reran the full benchmark for seed 42 with the limit installed, on the dedicated node (Section~\ref{subsec:benchmark}). All 2{,}952 cases completed. On \texttt{ibm\_rensselaer}, 16 Glasgow initial-layout searches reached the limit; 14 of them kept VF2++'s layout and 2 kept Glasgow's, and the slowest whole compilation took 41\,s. No post-layout search on \texttt{ibm\_rensselaer} reached the limit. Scored with the idle term, Glasgow post-layout improved 100 circuits and worsened 24 (mean $-4.7\%$), and Glasgow initial layout improved 40 and worsened 10 (mean $-1.5\%$), consistent with the five-seed results while now including every circuit. The median compile-time ratio of Glasgow post-layout to VF2++ was 1.02 at 30 qubits or fewer, 1.07 at 31--60, and 1.12 above 60; for Glasgow initial layout, 1.01, 1.03, and 1.06; VF3L's median ratio was between 0.98 and 1.01 on every target. Peak resident memory per compilation was about 200\,MiB on \texttt{ibm\_rensselaer} and 610\,MiB on heavy-hex 11 for every solver, and never exceeded 1\,GiB. On the large programs, Glasgow's median overhead stayed at 1.5$\times$ (initial) and 3.2$\times$ (post), with one search in each mode reaching the limit.
+
+Recompiling on the same machine reproduced every gate-only NLL (Section~\ref{subsec:results_idle}), but 19\% of VF2++ baseline results for seed 42 differed between the laptop and the Arm node, so comparisons are always paired within one machine and run.
+
+\subsection{Hardware: Calibration-Aware Placement}
+\label{subsec:results_hw_place}
+
+\paragraph*{Calibration-blind control}
+In every run the calibration-blind control lost clearly to stock VF2++ (Table~\ref{tab:hw_configs}). Pooled over the DD-off results of runs A--C, it won on 7 circuits and lost on 37. In run~A, for example, a 20-qubit planted tree succeeded with probability 0.13 under the blind layout and 0.60 under VF2++.
+
+\paragraph*{40-qubit graph state (P4)}
+The two compilations used 51 active physical wires, 137 CZ gates, and preparation depth 253 (257 with measurement); after relabeling the physical wires, their gate dependencies and measurement assignments were identical. Each arm used 58 distinct CZ couplers, with 12 in common. This comparison therefore holds the native gate structure fixed while varying only the physical qubits and couplers. The mean leaf stabilizer increased from 0.1164 with VF2++ to 0.3921 with Glasgow, a difference of $+0.2757$ (interval $[0.2635,\,0.2880]$), and Glasgow improved 31 of 39 leaf stabilizers (Fig.~\ref{fig:leaf_stabilizers}). The global hub stabilizer was $-0.0020$ with VF2++ and $-0.0103$ with Glasgow (difference interval $[-0.0508,\,+0.0342]$), so whole-state fidelity remains unresolved.
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/rensselaer_leaf_stabilizers.pdf}
+  \caption{Difference in each leaf stabilizer expectation for the 40-qubit graph state (P4), Glasgow placement minus VF2++ placement. Positive changes move the expectation toward its ideal value of $+1$.}
+  \label{fig:leaf_stabilizers}
+\end{figure}
+
+\paragraph*{16- and 20-qubit mirrors (P1--P3)}
+For the 16-qubit double star, both arms had 68 CZ gates, 14 routing SWAPs, and depth 69, and the Glasgow-minus-VF2++ difference in mean bit accuracy was $-0.157$ percentage points (interval $[-0.670,\,+0.372]$). In the 20-qubit star job, Glasgow used 88 CZ gates versus 90 for VF2++ and reduced depth from 169 to 167, and mean bit accuracy rose from 74.387\% to 79.448\% ($+5.061$ points, interval $[+4.409,\,+5.712]$); placement and gate sequence both changed in that comparison. The crossed replay (Table~\ref{tab:crossed_hardware}) did not reproduce this gain: the original two arms differed by $-0.167$ points (interval $[-0.928,\,+0.580]$). With the gate sequence fixed, Glasgow's placement raised all-zero success for both sequences, by $+1.819$ points on average (interval $[+1.172,\,+2.454]$), while its average effect on bit accuracy was $+0.044$ points (interval $[-0.507,\,+0.588]$). Bit accuracy and whole-output success can therefore respond differently to a placement change.
+
+\begin{table}[!t]
+  \caption{20-qubit crossed replay (P3). Each arm used 4,096 shots.}
+  \label{tab:crossed_hardware}
+  \centering
+  \small
+  \begin{tabular}{@{}llrr@{}}
+    \toprule
+    Gate sequence & Placement & Bit accuracy & All-zero rate \\
+    \midrule
+    VF2++ (90 CZ)   & VF2++   & 78.922\% & 3.760\% \\
+    VF2++ (90 CZ)   & Glasgow & 78.079\% & 5.371\% \\
+    Glasgow (88 CZ) & VF2++   & 77.823\% & 3.516\% \\
+    Glasgow (88 CZ) & Glasgow & 78.755\% & 5.542\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Hardware: Glasgow and VF2++ on Mirror Circuits}
+\label{subsec:results_hw_glasgow}
+
+Glasgow won about as many mirror circuits as it lost (Table~\ref{tab:hw_configs}, Fig.~\ref{fig:hw_glasgow}): 39 to 33 pooled with DD off over runs A--D (sign test $p = 0.56$), with no run significant. The swings between layouts exceed shot noise but are mostly not predicted: in run~D the correlation between estimated and measured Glasgow--VF2++ differences was $-0.02$ with DD off and $0.30$ with DD on, and the mean predicted gain was only 3.3 points. Where predicted gains were large, the measurements mostly followed: Glasgow's 30-qubit Pauli Two Design and 30- and 40-qubit planted trees succeeded 12--19 points more often, though its 40-qubit Pauli Two Design, predicted to gain 20 points, lost 9.
+
+\begin{table}[t]
+\centering
+\caption{Measured success relative to \texttt{vf2\_vf2}: wins / losses and the mean difference in percentage points.}
+\label{tab:hw_configs}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Run & Blind & Glasgow & VF3L \\
+\midrule
+A          & 3 / 13, $-5.5$ & 9 / 6, $-0.3$  & 5 / 9, $-0.7$ \\
+B          & 1 / 12, $-7.7$ & 9 / 6, $+0.7$  & 8 / 7, $-0.9$ \\
+C, DD off  & 3 / 12, $-4.5$ & 8 / 7, $-1.9$  & --- \\
+C, DD on   & 3 / 15, $-5.4$ & 11 / 7, $-0.8$ & --- \\
+D, DD off  & ---            & 13 / 14, $+1.1$ & --- \\
+D, DD on   & ---            & 14 / 13, $+1.8$ & --- \\
+\midrule
+Pooled, DD off & 7 / 37 & 39 / 33 & 13 / 16 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_hw_glasgow_vs_vf2.pdf}
+\caption{Measured success of the same mirror circuit under Glasgow and VF2++ post-layout, one marker per circuit; points above the diagonal favor Glasgow. Success below $10^{-3}$ is drawn at $10^{-3}$.}
+\label{fig:hw_glasgow}
+\end{figure}
+
+\subsection{Accuracy of the Fidelity Estimate}
+\label{subsec:results_model}
+
+Table~\ref{tab:hw_model} compares the gate-only and gate-plus-idle estimates with measured success. Adding the idle term raised the rank correlation in every run, from 0.75 to 0.87 in run~D with DD off. Both estimates are optimistic: in run~D, measured success was a median 0.79 of the gate-plus-idle estimate with DD off. A regression of $-\log(\text{success})$ on the two terms, over the 78 circuit--configuration results in runs~A and~B that succeeded at least 1\% of the time, raised $R^2$ from 0.32 with the gate term alone to 0.82 with both terms. The idle term's fitted weight was 7.3 (95\% bootstrap interval 5.6--9.4), where 1 would mean the coherence times predict idle error exactly: without DD, idle error was about seven times what the coherence times predict.
+
+The idle term did not, however, improve the ordering of layouts of the same circuit. All calibration-aware configurations share the VF2++ initial layout and the same routing, and post-layout only relabels physical qubits without changing the schedule. Every candidate layout therefore has the same idle intervals, and only the per-qubit coherence times differ. Across layouts of one circuit the idle NLL varies by a median of 0.014, against 0.129 for the gate NLL.
+
+\begin{table}[t]
+\centering
+\caption{Agreement between estimated and measured success. $\rho$: Spearman correlation over all results. Pairs: share of same-circuit layout pairs ordered correctly.}
+\label{tab:hw_model}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Gate only} & \multicolumn{2}{c}{Gate + idle} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Run & $\rho$ & Pairs & $\rho$ & Pairs \\
+\midrule
+A         & 0.75 & 67\% & 0.89 & 63\% \\
+B         & 0.52 & 68\% & 0.75 & 62\% \\
+C, DD off & 0.47 & 65\% & 0.72 & 61\% \\
+C, DD on  & 0.79 & 76\% & 0.92 & 69\% \\
+D, DD off & 0.75 & 40\% & 0.87 & 44\% \\
+D, DD on  & 0.83 & 40\% & 0.92 & 56\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Runs A--C's pairs include the very different calibration-blind layouts; for run~D's closely matched Glasgow and VF2++ layouts, the ordering was no better than chance.
+
+\subsection{Dynamical Decoupling}
+\label{subsec:results_dd}
+
+\paragraph*{Run C: choosing a rule}
+Averaged over run~C, DD had no effect (11.48\% with DD off, 11.39\% on; Wilcoxon $p = 0.68$), but its effect tracked the estimated idle NLL (Spearman 0.62, $p = 6\times10^{-7}$; Fig.~\ref{fig:dd}, Table~\ref{tab:dd}). DD hurt short, dense circuits of about 3\,$\mu$s, degrading all 15 Pauli Two Design and excitation-preserving pairs, and helped circuits with long idle periods, improving 22 of 23 ring, star, path graph state, and feature-map pairs. Enabling DD only when the idle NLL exceeds 0.08 would have given 13.1\% mean success, against 13.4\% for the better arm per circuit in hindsight.
+
+\paragraph*{Run D: testing the rule}
+In run~D, nearly half the circuits had an idle NLL below 0.03, and DD lowered mean success from 49.0\% to 43.6\%. The rule fixed on run~C chose the better arm for 54 of 59 distinct circuits, giving 50.0\% against 50.9\% for the per-circuit best in hindsight.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_dd_gain.pdf}
+\caption{Paired change in measured success from enabling DD, against the estimated idle NLL of the compiled circuit. The dotted line marks the 0.08 threshold, chosen on run~C (left) and applied unchanged to run~D (right). Circuits with idle NLL above 1 succeed with probability near zero in both arms.}
+\label{fig:dd}
+\end{figure}
+
+DD also sharpened the layout comparison: the correlation between estimated and measured layout differences rose from 0.11 to 0.41 in run~C and from $-0.02$ to $0.30$ in run~D, so uncorrected idle error masks the gate-error differences that layout controls.
+
+\begin{table}[t]
+\centering
+\caption{Paired effect of DD by estimated idle NLL: pairs, mean gain in points, and improved / degraded. Run~D counts distinct compiled circuits.}
+\label{tab:dd}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc|ccc@{}}
+\toprule
+ & \multicolumn{3}{c|}{Run C} & \multicolumn{3}{c}{Run D} \\
+Idle NLL & $n$ & Gain & $+$ / $-$ & $n$ & Gain & $+$ / $-$ \\
+\midrule
+$< 0.03$   & 14 & $-5.8$ & 1 / 13 & 29 & $-10.8$ & 0 / 29 \\
+0.03--0.08 & 7  & $-1.6$ & 0 / 7  & 12 & $-5.7$  & 2 / 10 \\
+0.08--0.15 & 9  & $+4.0$ & 5 / 4  & 9  & $+3.0$  & 7 / 2 \\
+0.15--0.5  & 15 & $+3.4$ & 14 / 1 & 5  & $+1.9$  & 4 / 1 \\
+$> 0.5$    & 9  & $+0.1$ & 8 / 0  & 4  & $+6.5$  & 4 / 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Width Scaling: Estimate, Simulation, and Hardware}
+\label{subsec:results_sim}
+
+Figure~\ref{fig:width_scaling} follows each run~D family from 10 to 40 qubits. The noisy simulation agrees closely with the fidelity estimate (Spearman 0.98 over the 48 simulated circuit--configuration pairs; median ratio of simulated success to estimate 0.98). Both come from the same calibration, so this confirms the estimate's arithmetic, including the idle term. Simulation and hardware rank circuits similarly (Spearman 0.80), but hardware success was a median 0.86 of the simulated value, and the gap widened with width: mean success was 0.86 simulated against 0.78 measured at 10 qubits, and 0.67 against 0.42 at 20 qubits. The gap was largest for rings and path graph states, whose idle periods are longest, consistent with the excess idle error of Section~\ref{subsec:results_model}. In simulation, Glasgow's layouts won 12 and lost 4 of the comparisons with VF2++'s, as the estimate predicts; on hardware they did not.
+
+An earlier pilot simulation of P1's circuit, with a noise model from an eight-day-old calibration, gave 57\% all-zero success against 4.9\% measured; with the calibration captured at submission and idle periods modeled explicitly, the gap narrowed to that of Fig.~\ref{fig:width_scaling}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_width_scaling.pdf}
+\caption{Mirror-circuit success against width in run~D (VF2++ configuration): gate-plus-idle estimate, Aer noisy simulation (10--20 qubits), and hardware with DD off and on. Hardware values are the mean of two submissions of 4,000 shots; simulations use 1,000 shots.}
+\label{fig:width_scaling}
+\end{figure*}
+
+\subsection{Shot Scaling and Repeatability}
+\label{subsec:results_shots}
+
+Resampling the run~D counts (Fig.~\ref{fig:shot_scaling}) shows that the spread of the estimated success follows the binomial prediction $\sqrt{p(1-p)/n}$ at every shot count, once the finite-population correction for sampling without replacement from 4{,}000 shots is applied. The median standard deviation is 4.6 points at 100 shots, 1.3 at 1{,}000, and 0.7 at 2{,}000, and its median ratio to the corrected binomial value is 1.00 at every shot count. Between the two submissions of each circuit, however, success differed by more than shot noise alone: the root-mean-square $z$-score of the 118 repeat differences was 1.44, and 14\% exceeded $|z|=2$. At 4{,}000 shots, slow drift between submissions, not sampling, therefore limits the precision of a single estimate, which is why we interleave submissions of all configurations and DD arms in one batch.
+
+In P1 and P2, the 95\% Wilson intervals~\cite{wilson1927} of the all-zero rate likewise halved as cumulative shots quadrupled from 1{,}024 to 4{,}096.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_shot_scaling.pdf}
+\caption{Median standard deviation of measured success across 200 resamples per circuit, against shots per estimate, for the run~D hardware counts. The dotted line is the binomial prediction corrected for sampling without replacement from 4,000 shots.}
+\label{fig:shot_scaling}
+\end{figure}
+
+\subsection{Classical and Quantum Resources}
+\label{subsec:results_resources}
+
+\paragraph*{Circuit resources}
+Run~D's mirror circuits embedded without SWAPs, so their compiled two-qubit gate counts equaled the logical counts (18 to 80 CZ gates); compiled depth exceeded logical depth by 5 to 6 layers through native-gate translation. P4's 40-qubit star graph state, which cannot embed in the lattice, needed 51 physical wires and 137 CZ gates for 39 logical interactions. In a graph-state ladder series on the same target, the 12- and 24-qubit ladders embedded directly, whereas at 36 qubits LightSABRE inserted 18 SWAPs and the two-qubit gate count rose from 52 to 96, identically under both post-layout solvers.
+
+\paragraph*{Classical resources}
+Fig.~\ref{fig:resource_scaling} shows how classical cost scales with width. Compilation is fast and grows slowly: on one core the median compilation took 0.6\,s at 10--20 qubits and at most 3.6\,s at 81--100 qubits, with peak memory near 200\,MiB. Noisy simulation grows exponentially: median CPU time per circuit rose from 4\,s at 10 qubits to 1{,}060\,s at 20, roughly doubling with each added qubit above 14, while 64-way parallelism held wall time to 23\,s. The statevector itself needs only $2^{n}\times16$\,bytes (16\,MiB at 20 qubits), but the simulator process's peak resident memory, about 6.4\,GiB, was already 6.0\,GiB at 10 qubits and reflects simulator setup rather than the state. Extrapolating, a 30-qubit circuit would need about $10^6$ CPU-seconds with 16\,GiB of state, and 40 qubits is out of reach; hardware ran the 40-qubit circuits in seconds.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_resource_scaling.pdf}
+\caption{Classical resource scaling. (a) Median transpilation time per circuit on \texttt{ibm\_rensselaer} by width band (seed 42, one core per compilation, Glasgow time limit on). (b) Median Aer simulation time per run~D circuit, on 64 cores.}
+\label{fig:resource_scaling}
+\end{figure}
+
+\paragraph*{Quantum resources}
+Table~\ref{tab:timing} reports IBM's job metrics for every hardware experiment. The wait before a job starts running dominated end-to-end latency, ranging from seconds to 2.5\,h depending on the queue. For run~D, 944{,}000 shots of 10- to 40-qubit circuits took 250\,s of circuit execution, about 0.26\,ms per shot, against about 10{,}600 CPU-seconds to simulate only its 43 distinct 10- to 20-qubit circuits with 1{,}000 shots each. Over all experiments we used 876\,s of QPU time.
+
+\begin{table}[t]
+\centering
+\caption{IBM job timing. Pre-run: wait until the first job began running. Running: time in the running state, summed over jobs. QPU: billed usage. Exec.: on-device circuit execution time.}
+\label{tab:timing}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Run & Shots & Pre-run & Running (s) & QPU (s) & Exec. (s) \\
+\midrule
+P1 & 8{,}192   & 35.0 min & 886.2 & 4   & 2.2 \\
+P2 & 8{,}192   & 25.8 min & 33.6  & 4   & 2.2 \\
+P3 & 16{,}384  & 2\,s     & 8.9   & 7   & 4.5 \\
+P4 & 16{,}384  & 2\,s     & 13.9  & 7   & 4.5 \\
+A  & 704{,}000 & 1.9 min  & 352   & 196 & 191.9 \\
+B  & 568{,}000 & 13.4 min & 316   & 158 & 153.2 \\
+C  & 864{,}000 & 4.2 min  & 429   & 242 & 232.1 \\
+D  & 944{,}000 & 149 min  & 667   & 258 & 250.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+The results suggest the following pipeline:
+\begin{enumerate}
+  \item \textbf{Always use calibration-aware layout.} This is the best-supported finding, and it holds on hardware, both against a calibration-blind control and, at fixed circuit structure, in the 40-qubit stabilizer experiment.
+  \item \textbf{Keep VF2++ for circuits of up to about 30 qubits.} Alternative solvers tie it on nearly every such circuit.
+  \item \textbf{For wider circuits on devices with dead or uneven hardware, use VF2++ for initial layout and Glasgow for post-layout}, with the rescue search and the 20\,s limit. On \texttt{ibm\_rensselaer} this improved 89 circuits wider than 30 qubits and worsened 10, with estimated NLL gains of 8--18\% at a median compile-time cost of 7--12\% on a dedicated core. The time limit bounds the tail without making any layout worse than VF2++'s under the search objective.
+  \item \textbf{Do not use VF3L for this purpose.} It is slightly faster, but its layouts are no better than VF2++'s and it can place operations on dead hardware.
+  \item \textbf{Score with the idle term, and use it to decide on DD.} Choose the layout on gate errors. After scheduling, enable DD when the estimated idle NLL exceeds about 0.08, and leave it off for short, dense circuits; this rule held out of sample.
+  \item \textbf{Simulate to check, not to predict.} Matched simulation reproduces the estimate but not the hardware's excess idle error, and becomes impractical beyond about 25 qubits.
+\end{enumerate}
+
+\paragraph*{Limitations and future work}
+The benchmark gains are estimated, not measured, and use one calibration snapshot; the hardware runs used one device over eight days, 18 to 32 circuits per mirror run, and one compiler seed, and P1--P4 are single selected experiments. The five-seed benchmark excludes incomplete pairs, which slightly favors Glasgow initial layout; the time-limited rerun has no exclusions but covers one seed. One team-defined family is not exactly paired across seeds. Natural next steps are a hardware test on 30- to 60-qubit circuits selected for large predicted Glasgow--VF2++ differences, with several seeds and the DD rule; stabilizer measurements like P4 for more families; and idle-aware routing or scheduling, which can change idle time where layout cannot.
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We integrated the Glasgow Subgraph Solver and VF3L into Qiskit's preset transpilation pipeline as calibration-aware minimum-cost layout searches and evaluated them against VF2++ under otherwise identical pipelines. Glasgow used for post-layout refinement substantially lowers the estimated error of wide circuits on a device with dead hardware, at a modest compile-time cost once its search is bounded; VF3L does not improve on VF2++. On hardware, calibration-aware placement clearly matters: it outperforms a calibration-blind control, and at fixed circuit structure Glasgow's placement improved the local stabilizers of a 40-qubit graph state. Glasgow's smaller estimated advantages in mirror circuits were not resolved on hardware. Adding idle decoherence to the fidelity estimate made it far more accurate across circuits, and a dynamical-decoupling rule derived from it held when tested on new circuits with its threshold fixed in advance.
+
+% =====================================================================
+\section*{Team Contributions}
+% TODO: each member to confirm their own entry before submission.
+\begin{itemize}
+  \item \textbf{Sanjay Chari:} TODO.
+  \item \textbf{Jun Tan:} TODO.
+  \item \textbf{Haven Cook:} TODO.
+  \item \textbf{Ethan Rapa:} TODO.
+\end{itemize}
+
+% =====================================================================
+\appendix[Reproducibility]
+
+\paragraph*{Software}
+Qiskit~2.5.2, Qiskit IBM Runtime~0.50.0, Qiskit Aer~0.17.0, rustworkx~0.18.1, NumPy~2.5.4, and SciPy~1.18.0 under Python~3.12, with the Glasgow solver built from source in release mode. P1--P4 were submitted with Qiskit IBM Runtime~0.52.1. The benchmark package and plugins are in the project repositories~\cite{layoutBenchmarkArchive}. % TODO: update the cited commit once the current work is pushed.
+
+\paragraph*{Data}
+Each benchmark case is checkpointed with its circuit hash, target fingerprint, search outcome, compiled metrics, CPU time, and memory. Each hardware run directory holds the captured \texttt{Target}, compiled circuits in QPY, the manifest of predicted fidelities and compile resources, the job receipts and IBM job metrics, raw counts, simulation results, and the analysis outputs. These run directories and the per-seed benchmark summaries are archived as a results bundle in \texttt{report/results-bundle} of the benchmark repository, and one plotting script, \texttt{report/figures/make\_figures.py}, regenerates every figure from that bundle. Historical calibration snapshots are recorded by hash.
+
+\paragraph*{IBM jobs}
+All jobs ran on \texttt{ibm\_rensselaer} under the class instance and carry the tag \texttt{capstone-layout}.
+P1: \url{dc7mvlph8vic73c7peg0};
+P2: \url{dc7pehlpv6mc73bssh1g};
+P3: \url{dc8co5kqtr3c73be47n0};
+P4: \url{dc8co5vm9nnc73d8sakg};
+A: \url{dc95jiko36ts73d23s5g}, \url{dc95jj4o36ts73d23s6g};
+B: \url{dc9kdla47qes73bjq900}, \url{dc9kdli47qes73bjq91g};
+C: \url{dc9l9a4o36ts73d2tlkg}, \url{dc9l9a86hquc73a69m7g}, \url{dc9l9a86hquc73a69m80}, \url{dc9l9ag6hquc73a69m90};
+D: \url{dcd257ahqbjc73adaaig}, \url{dcd257so4aoc73fgtqg0}, \url{dcd258ahqbjc73adaakg}, \url{dcd258qhqbjc73adaal0}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

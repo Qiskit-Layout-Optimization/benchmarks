@@ -1,0 +1,12 @@
+{
+  "completed_utc": "2026-12-04T21:09:08.942962+00:00",
+  "hardware_jobs_submitted": 0,
+  "run_dir": "results/idle-seed46-qasmbench-hh21",
+  "schema": "routing-benchmark-v1",
+  "simulations_run": 0,
+  "status_counts": {
+    "completed": 41,
+    "timeout": 7
+  },
+  "total_case_checkpoints": 48
+}

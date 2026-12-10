@@ -1,0 +1,6 @@
+== ibm_rensselaer-20261123@9d403536b037  (5 runs)
+  initial glasgow  seeds=5 circuits better/tie/worse=40/149/9 p=9.3e-06 mean dNLL=-1.95% [-2.98%, -1.04%] median dNLL when changed=-1.92% (n=38) consistent=100% incomplete pairs=70
+  initial vf3      seeds=5 circuits better/tie/worse=25/161/26 p=1 mean dNLL=+1.99% [+0.14%, +4.61%] median dNLL when changed=+0.01% (n=35) consistent=94% incomplete pairs=0
+  post    glasgow  seeds=5 circuits better/tie/worse=111/91/10 p=1e-22 mean dNLL=-4.78% [-6.65%, -3.06%] median dNLL when changed=-3.08% (n=74) consistent=98% incomplete pairs=1
+  post    vf3      seeds=5 circuits better/tie/worse=83/97/32 p=2.2e-06 mean dNLL=-1.27% [-2.62%, -0.02%] median dNLL when changed=-0.99% (n=62) consistent=90% incomplete pairs=0
+WARNING: 8 circuits differ between runs: ibm_rensselaer-20261123@9d403536b037/initial/team_real_amplitudes_linear:16:real_amplitudes_linear_n16_r2, ibm_rensselaer-20261123@9d403536b037/initial/team_real_amplitudes_linear:32:real_amplitudes_linear_n32_r2, ibm_rensselaer-20261123@9d403536b037/initial/team_real_amplitudes_linear:64:real_amplitudes_linear_n64_r2, ibm_rensselaer-20261123@9d403536b037/initial/team_real_amplitudes_linear:8:real_amplitudes_linear_n8_r2, ibm_rensselaer-20261123@9d403536b037/post/team_real_amplitudes_linear:16:real_amplitudes_linear_n16_r2

@@ -1,0 +1,57 @@
+{
+  "baseline": "vf2_vf2",
+  "configs": {
+    "blind_vf2": {
+      "circuits": 23,
+      "losses_vs_vf2_vf2": 13,
+      "mean_measured_success": 0.043907608695652176,
+      "mean_predicted_fidelity": 0.1697084910495338,
+      "mean_predicted_fidelity_with_idle": 0.13873564533761992,
+      "mean_success_minus_vf2_vf2": -0.05508152173913043,
+      "wins_vs_vf2_vf2": 3
+    },
+    "vf2_glasgow": {
+      "circuits": 23,
+      "losses_vs_vf2_vf2": 6,
+      "mean_measured_success": 0.0961141304347826,
+      "mean_predicted_fidelity": 0.35753466384101157,
+      "mean_predicted_fidelity_with_idle": 0.2787419227756533,
+      "mean_success_minus_vf2_vf2": -0.0028750000000000013,
+      "wins_vs_vf2_vf2": 9
+    },
+    "vf2_vf2": {
+      "circuits": 23,
+      "losses_vs_vf2_vf2": 0,
+      "mean_measured_success": 0.09898913043478261,
+      "mean_predicted_fidelity": 0.334407543986498,
+      "mean_predicted_fidelity_with_idle": 0.26605367216335135,
+      "mean_success_minus_vf2_vf2": 0.0,
+      "wins_vs_vf2_vf2": 0
+    },
+    "vf2_vf3": {
+      "circuits": 23,
+      "losses_vs_vf2_vf2": 9,
+      "mean_measured_success": 0.0918858695652174,
+      "mean_predicted_fidelity": 0.3348335302113811,
+      "mean_predicted_fidelity_with_idle": 0.3404216831437538,
+      "mean_success_minus_vf2_vf2": -0.007103260869565219,
+      "wins_vs_vf2_vf2": 5
+    }
+  },
+  "idle_term_available": true,
+  "model_gate_only": {
+    "layout_gap_correlation": 0.34833985392105543,
+    "layout_pairs": 58,
+    "layout_pairs_sign_agreement": 0.6724137931034483,
+    "median_measured_over_predicted": 0.053053510739858985,
+    "spearman_predicted_vs_measured": 0.7549681496658622
+  },
+  "model_with_idle": {
+    "layout_gap_correlation": 0.4272481653457074,
+    "layout_pairs": 57,
+    "layout_pairs_sign_agreement": 0.631578947368421,
+    "median_measured_over_predicted": 0.10543205285822178,
+    "spearman_predicted_vs_measured": 0.8897831196901229
+  },
+  "spearman_predicted_vs_measured": 0.7549681496658622
+}

@@ -15,3 +15,6 @@ results/
 *.pkl
 *.zip
 *.csv
+
+# Results bundle behind the report: track everything in it, CSVs included.
+!report/results-bundle/**

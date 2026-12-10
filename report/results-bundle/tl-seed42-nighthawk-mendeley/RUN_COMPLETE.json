@@ -1,0 +1,11 @@
+{
+  "completed_utc": "2026-12-10T04:34:32.144069+00:00",
+  "hardware_jobs_submitted": 0,
+  "run_dir": "/gpfs/uresults/tl-seed42-nighthawk-mendeley",
+  "schema": "routing-benchmark-v1",
+  "simulations_run": 0,
+  "status_counts": {
+    "completed": 672
+  },
+  "total_case_checkpoints": 672
+}

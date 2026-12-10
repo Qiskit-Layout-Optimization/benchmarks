@@ -1,0 +1,12 @@
+{
+  "completed_utc": "2026-12-04T02:22:11.802449+00:00",
+  "hardware_jobs_submitted": 0,
+  "run_dir": "results/final-seed45-nighthawk-mendeley",
+  "schema": "routing-benchmark-v1",
+  "simulations_run": 0,
+  "status_counts": {
+    "completed": 671,
+    "timeout": 1
+  },
+  "total_case_checkpoints": 672
+}

@@ -1,0 +1,6 @@
+== heavy-hex-11  (5 runs)
+  initial glasgow  seeds=5 circuits better/tie/worse=19/125/16 p=0.74 mean dNLL=-1.03% [-2.05%, -0.18%] median dNLL when changed=-0.34% (n=35) consistent=100% idle-model pairs=799 incomplete pairs=1
+  initial vf3      seeds=5 circuits better/tie/worse=19/119/22 p=0.76 mean dNLL=+0.18% [-0.44%, +0.88%] median dNLL when changed=+0.14% (n=41) consistent=100% idle-model pairs=800 incomplete pairs=0
+  post    glasgow  seeds=5 circuits better/tie/worse=8/132/20 p=0.036 mean dNLL=+0.38% [-0.02%, +0.81%] median dNLL when changed=+0.29% (n=33) consistent=85% idle-model pairs=795 incomplete pairs=5
+  post    vf3      seeds=5 circuits better/tie/worse=18/129/13 p=0.47 mean dNLL=+0.12% [-0.21%, +0.46%] median dNLL when changed=-0.29% (n=33) consistent=91% idle-model pairs=800 incomplete pairs=0
+WARNING: 8 circuits differ between runs: heavy-hex-11/initial/team_real_amplitudes_linear:16:real_amplitudes_linear_n16_r2, heavy-hex-11/initial/team_real_amplitudes_linear:32:real_amplitudes_linear_n32_r2, heavy-hex-11/initial/team_real_amplitudes_linear:64:real_amplitudes_linear_n64_r2, heavy-hex-11/initial/team_real_amplitudes_linear:8:real_amplitudes_linear_n8_r2, heavy-hex-11/post/team_real_amplitudes_linear:16:real_amplitudes_linear_n16_r2

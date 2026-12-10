@@ -1,0 +1,38 @@
+[
+  {
+    "job_id": "dc95jiko36ts73d23s5g",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "capstone-layout"
+    ],
+    "created": "2026-12-04T06:12:26.440946Z",
+    "running": "2026-12-04T06:14:21.715787Z",
+    "finished": "2026-12-04T06:16:28.95504Z",
+    "queue_seconds": 115.274841,
+    "run_seconds": 127.239253,
+    "qpu_seconds": 111,
+    "circuit_execution_seconds": 108.765550592,
+    "software_versions": "qiskit_ibm_runtime-0.50.0,qiskit-2.5.2*,qiskit_aer-0.17.0",
+    "arm": null
+  },
+  {
+    "job_id": "dc95jj4o36ts73d23s6g",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "capstone-layout"
+    ],
+    "created": "2026-12-04T06:12:28.757051Z",
+    "running": "2026-12-04T06:14:22.43244Z",
+    "finished": "2026-12-04T06:18:07.867633Z",
+    "queue_seconds": 113.675389,
+    "run_seconds": 225.435193,
+    "qpu_seconds": 85,
+    "circuit_execution_seconds": 83.067830272,
+    "software_versions": "qiskit_ibm_runtime-0.50.0,qiskit-2.5.2*,qiskit_aer-0.17.0",
+    "arm": null
+  }
+]

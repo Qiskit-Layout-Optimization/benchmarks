@@ -1,0 +1,80 @@
+[
+  {
+    "job_id": "dc7mvlph8vic73c7peg0",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "capstone-layout",
+      "9e3baa9f296422e9",
+      "glasgow-vf2-bistar16"
+    ],
+    "created": "2026-12-02T01:09:43.731552Z",
+    "running": "2026-12-02T01:44:43.967246Z",
+    "finished": "2026-12-02T01:59:30.145774Z",
+    "queue_seconds": 2100.235694,
+    "run_seconds": 886.178528,
+    "qpu_seconds": 4,
+    "circuit_execution_seconds": 2.18614528,
+    "software_versions": "qiskit_ibm_runtime-0.52.1,qiskit-2.5.2*",
+    "arm": null
+  },
+  {
+    "job_id": "dc7pehlpv6mc73bssh1g",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "glasgow-vf2-star20",
+      "capstone-layout",
+      "4d77c38b2de9ff48"
+    ],
+    "created": "2026-12-02T03:57:58.631366Z",
+    "running": "2026-12-02T04:23:48.509992Z",
+    "finished": "2026-12-02T04:24:22.062471Z",
+    "queue_seconds": 1549.878626,
+    "run_seconds": 33.552479,
+    "qpu_seconds": 4,
+    "circuit_execution_seconds": 2.230834944,
+    "software_versions": "qiskit_ibm_runtime-0.52.1,qiskit-2.5.2*",
+    "arm": null
+  },
+  {
+    "job_id": "dc8co5kqtr3c73be47n0",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "capstone-layout",
+      "postlayout-star20-0ef3391db676"
+    ],
+    "created": "2026-12-03T01:55:34.063268Z",
+    "running": "2026-12-03T01:55:36.136081Z",
+    "finished": "2026-12-03T01:55:44.987836Z",
+    "queue_seconds": 2.072813,
+    "run_seconds": 8.851755,
+    "qpu_seconds": 7,
+    "circuit_execution_seconds": 4.461778944,
+    "software_versions": "qiskit_ibm_runtime-0.52.1,qiskit-2.5.2*",
+    "arm": null
+  },
+  {
+    "job_id": "dc8co5vm9nnc73d8sakg",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "postlayout-star40-68f8b1705b61",
+      "capstone-layout"
+    ],
+    "created": "2026-12-03T01:55:35.227587Z",
+    "running": "2026-12-03T01:55:36.750876Z",
+    "finished": "2026-12-03T01:55:50.656474Z",
+    "queue_seconds": 1.523289,
+    "run_seconds": 13.905598,
+    "qpu_seconds": 7,
+    "circuit_execution_seconds": 4.546380544,
+    "software_versions": "qiskit_ibm_runtime-0.52.1,qiskit-2.5.2*",
+    "arm": null
+  }
+]

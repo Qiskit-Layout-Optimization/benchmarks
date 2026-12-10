@@ -1,0 +1,5 @@
+== ibm_rensselaer-20261123-coherence@72fca26d8bed  (1 runs)
+  initial glasgow  seeds=1 circuits better/tie/worse=40/162/10 p=2.4e-05 mean dNLL=-1.53% [-2.38%, -0.78%] median dNLL when changed=-1.68% (n=40) consistent=100% idle-model pairs=161 incomplete pairs=0
+  initial vf3      seeds=1 circuits better/tie/worse=27/154/31 p=0.69 mean dNLL=+2.33% [+0.02%, +6.73%] median dNLL when changed=+0.01% (n=41) consistent=100% idle-model pairs=157 incomplete pairs=0
+  post    glasgow  seeds=1 circuits better/tie/worse=100/88/24 p=3.2e-12 mean dNLL=-4.72% [-6.66%, -2.86%] median dNLL when changed=-2.41% (n=74) consistent=100% idle-model pairs=160 incomplete pairs=0
+  post    vf3      seeds=1 circuits better/tie/worse=82/93/37 p=4.5e-05 mean dNLL=-1.59% [-2.85%, -0.57%] median dNLL when changed=-1.13% (n=57) consistent=100% idle-model pairs=158 incomplete pairs=0

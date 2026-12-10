@@ -1,0 +1,12 @@
+{
+  "completed_utc": "2026-12-04T03:08:42.454358+00:00",
+  "hardware_jobs_submitted": 0,
+  "run_dir": "results/final-seed46-nighthawk",
+  "schema": "routing-benchmark-v1",
+  "simulations_run": 0,
+  "status_counts": {
+    "completed": 1258,
+    "timeout": 14
+  },
+  "total_case_checkpoints": 1272
+}

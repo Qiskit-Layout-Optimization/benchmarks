@@ -1,0 +1,11 @@
+{
+  "completed_utc": "2026-12-10T04:41:05.348754+00:00",
+  "hardware_jobs_submitted": 0,
+  "run_dir": "/gpfs/uresults/tl-seed42-qasmbench-hh21",
+  "schema": "routing-benchmark-v1",
+  "simulations_run": 0,
+  "status_counts": {
+    "completed": 48
+  },
+  "total_case_checkpoints": 48
+}

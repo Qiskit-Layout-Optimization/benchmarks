@@ -1,0 +1,51 @@
+{
+  "resamples": 200,
+  "by_shots": {
+    "25": {
+      "circuits": 268,
+      "median_std": 0.09076822957351087,
+      "median_binomial_std": 0.09212371148070103
+    },
+    "50": {
+      "circuits": 268,
+      "median_std": 0.0642434374550718,
+      "median_binomial_std": 0.0651413010960767
+    },
+    "100": {
+      "circuits": 268,
+      "median_std": 0.04498445400640206,
+      "median_binomial_std": 0.046061855740350516
+    },
+    "250": {
+      "circuits": 268,
+      "median_std": 0.02782597389737798,
+      "median_binomial_std": 0.029132075478721813
+    },
+    "500": {
+      "circuits": 268,
+      "median_std": 0.018763325990716347,
+      "median_binomial_std": 0.02059948812104253
+    },
+    "1000": {
+      "circuits": 268,
+      "median_std": 0.012397989889036414,
+      "median_binomial_std": 0.014566037739360906
+    },
+    "2000": {
+      "circuits": 225,
+      "median_std": 0.007289381000941336,
+      "median_binomial_std": 0.010510227162150207
+    },
+    "4000": {
+      "circuits": 225,
+      "median_std": 5.565045170431277e-17,
+      "median_binomial_std": 0.007431852898167455
+    }
+  },
+  "repeat_drift": {
+    "pairs": 118,
+    "rms_z": 1.4404179228906735,
+    "fraction_abs_z_over_2": 0.13559322033898305,
+    "note": "rms_z near 1 means repeat differences match shot noise; well above 1 means drift"
+  }
+}

@@ -1,0 +1,74 @@
+[
+  {
+    "job_id": "dcd257ahqbjc73adaaig",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "capstone-layout"
+    ],
+    "created": "2026-12-10T03:55:09.871746Z",
+    "running": "2026-12-10T06:24:32.541232Z",
+    "finished": "2026-12-10T06:27:13.743972Z",
+    "queue_seconds": 8962.669486,
+    "run_seconds": 161.20274,
+    "qpu_seconds": 108,
+    "circuit_execution_seconds": 105.981975552,
+    "software_versions": "qiskit_ibm_runtime-0.50.0,qiskit-2.5.2*,qiskit_aer-0.17.0",
+    "arm": "dd_off"
+  },
+  {
+    "job_id": "dcd257so4aoc73fgtqg0",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "capstone-layout"
+    ],
+    "created": "2026-12-10T03:55:12.036407Z",
+    "running": "2026-12-10T06:24:33.185804Z",
+    "finished": "2026-12-10T06:29:31.748532Z",
+    "queue_seconds": 8961.149397,
+    "run_seconds": 298.562728,
+    "qpu_seconds": 108,
+    "circuit_execution_seconds": 106.014706688,
+    "software_versions": "qiskit_ibm_runtime-0.50.0,qiskit-2.5.2*,qiskit_aer-0.17.0",
+    "arm": "dd_on"
+  },
+  {
+    "job_id": "dcd258ahqbjc73adaakg",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "capstone-layout"
+    ],
+    "created": "2026-12-10T03:55:13.755641Z",
+    "running": "2026-12-10T06:24:33.901031Z",
+    "finished": "2026-12-10T06:24:58.850945Z",
+    "queue_seconds": 8960.14539,
+    "run_seconds": 24.949914,
+    "qpu_seconds": 21,
+    "circuit_execution_seconds": 19.083480576,
+    "software_versions": "qiskit_ibm_runtime-0.50.0,qiskit-2.5.2*,qiskit_aer-0.17.0",
+    "arm": "dd_off"
+  },
+  {
+    "job_id": "dcd258qhqbjc73adaal0",
+    "backend": "ibm_rensselaer",
+    "instance": "<redacted-instance-crn>",
+    "status": "DONE",
+    "tags": [
+      "capstone-layout"
+    ],
+    "created": "2026-12-10T03:55:15.757928Z",
+    "running": "2026-12-10T06:24:34.329199Z",
+    "finished": "2026-12-10T06:27:36.836068Z",
+    "queue_seconds": 8958.571271,
+    "run_seconds": 182.506869,
+    "qpu_seconds": 21,
+    "circuit_execution_seconds": 19.050904576,
+    "software_versions": "qiskit_ibm_runtime-0.50.0,qiskit-2.5.2*,qiskit_aer-0.17.0",
+    "arm": "dd_on"
+  }
+]

@@ -1,0 +1,5 @@
+== heavy-hex-21  (1 runs)
+  initial glasgow  seeds=1 circuits better/tie/worse=3/4/1 p=0.62 mean dNLL=-0.91% [-2.25%, +0.12%] median dNLL when changed=-1.65% (n=4) consistent=100% idle-model pairs=8 incomplete pairs=0
+  initial vf3      seeds=1 circuits better/tie/worse=2/4/2 p=1 mean dNLL=-0.19% [-0.79%, +0.34%] median dNLL when changed=-0.44% (n=4) consistent=100% idle-model pairs=8 incomplete pairs=0
+  post    glasgow  seeds=1 circuits better/tie/worse=3/2/3 p=1 mean dNLL=+0.14% [-4.74%, +4.20%] median dNLL when changed=+0.00% (n=6) consistent=100% idle-model pairs=8 incomplete pairs=0
+  post    vf3      seeds=1 circuits better/tie/worse=3/4/1 p=0.62 mean dNLL=-1.03% [-2.95%, -0.02%] median dNLL when changed=-0.32% (n=4) consistent=100% idle-model pairs=8 incomplete pairs=0
