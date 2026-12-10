@@ -713,7 +713,7 @@ We integrated the Glasgow Subgraph Solver and VF3L into Qiskit's preset transpil
 \appendix[Reproducibility]
 
 \paragraph*{Software}
-Qiskit~2.5.2, Qiskit IBM Runtime~0.50.0, Qiskit Aer~0.17.0, rustworkx~0.18.1, NumPy~2.5.4, and SciPy~1.18.0 under Python~3.12, with the Glasgow solver built from source in release mode. P1--P4 were submitted with Qiskit IBM Runtime~0.52.1. The benchmark package and plugins are in the project repositories~\cite{layoutBenchmarkArchive}. % TODO: update the cited commit once the current work is pushed.
+Qiskit~2.5.2, Qiskit IBM Runtime~0.50.0, Qiskit Aer~0.17.0, rustworkx~0.18.1, NumPy~2.5.4, and SciPy~1.18.0 under Python~3.12, with the Glasgow solver built from source in release mode. P1--P4 were submitted with Qiskit IBM Runtime~0.52.1. The benchmark package, plugins, results bundle, and figure script used for this report are archived at fixed commits~\cite{layoutRelease2026}.
 
 \paragraph*{Data}
 Each benchmark case is checkpointed with its circuit hash, target fingerprint, search outcome, compiled metrics, CPU time, and memory. Each hardware run directory holds the captured \texttt{Target}, compiled circuits in QPY, the manifest of predicted fidelities and compile resources, the job receipts and IBM job metrics, raw counts, simulation results, and the analysis outputs. These run directories and the per-seed benchmark summaries are archived as a results bundle in \texttt{report/results-bundle} of the benchmark repository, and one plotting script, \texttt{report/figures/make\_figures.py}, regenerates every figure from that bundle. Historical calibration snapshots are recorded by hash.
