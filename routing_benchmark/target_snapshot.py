@@ -67,10 +67,20 @@ def target_from_json_snapshot(data: dict) -> Target:
     ``xslow``, ``measure_2``, ``reset_2`` and ``if_else`` are dropped because the
     compile-only benchmark never emits them. Errors of 1.0 (dead qubits and
     couplers) are kept as reported so layout scorers see real dead hardware.
+    An optional ``qubit_properties`` list (T1, T2, frequency per qubit) is
+    restored for the decoherence term of the NLL model.
     """
+    from qiskit.providers import QubitProperties
     from qiskit.transpiler import InstructionProperties
 
-    target = Target(num_qubits=data["num_qubits"], dt=data.get("dt"))
+    qubit_properties = None
+    if data.get("qubit_properties"):
+        qubit_properties = [
+            None if entry is None else QubitProperties(
+                t1=entry.get("t1"), t2=entry.get("t2"), frequency=entry.get("frequency"))
+            for entry in data["qubit_properties"]
+        ]
+    target = Target(num_qubits=data["num_qubits"], dt=data.get("dt"), qubit_properties=qubit_properties)
     for name, operation in _standard_operations().items():
         entries = data["operations"].get(name)
         if not entries:
@@ -86,6 +96,20 @@ def target_from_json_snapshot(data: dict) -> Target:
             )
         target.add_instruction(operation, properties)
     return target
+
+
+def snapshot_qubit_properties(target) -> list[dict | None] | None:
+    """T1, T2 and frequency per qubit, in the JSON snapshot format."""
+    if target.qubit_properties is None:
+        return None
+    return [
+        None if properties is None else {
+            "t1": getattr(properties, "t1", None),
+            "t2": getattr(properties, "t2", None),
+            "frequency": getattr(properties, "frequency", None),
+        }
+        for properties in target.qubit_properties
+    ]
 
 
 def make_heavy_hex_target(distance: int, *, clifford_basis: bool = False):

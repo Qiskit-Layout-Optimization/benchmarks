@@ -51,6 +51,7 @@ def layout_fields(candidate: str) -> tuple[str, ...]:
         "vf2_nll",
         f"{c}_nll",
         f"nll_delta_{c}_minus_vf2",
+        "nll_model",
         "nll_outcome",
     )
 
@@ -240,8 +241,13 @@ def _compare_layout(run_dir: Path, grouped: dict[tuple, dict[str, dict]], candid
         other_depth = _number(other, "final_metrics", "depth")
         vf2_validation = vf2.get("validation") or {}
         other_validation = other.get("validation") or {}
-        vf2_nll = _number(vf2, "error_metrics", "nll")
-        other_nll = _number(other, "error_metrics", "nll")
+        # Include idle-qubit decoherence when both cases have it (targets with T1/T2).
+        nll_key = "nll"
+        if (_number(vf2, "error_metrics", "nll_with_idle") is not None
+                and _number(other, "error_metrics", "nll_with_idle") is not None):
+            nll_key = "nll_with_idle"
+        vf2_nll = _number(vf2, "error_metrics", nll_key)
+        other_nll = _number(other, "error_metrics", nll_key)
         outcome = "incomplete"
         nll_outcome = "incomplete"
         if vf2.get("status") == other.get("status") == "completed":
@@ -287,6 +293,7 @@ def _compare_layout(run_dir: Path, grouped: dict[tuple, dict[str, dict]], candid
                 "vf2_nll": vf2_nll,
                 f"{c}_nll": other_nll,
                 f"nll_delta_{c}_minus_vf2": _delta(other_nll, vf2_nll),
+                "nll_model": "with_idle" if nll_key == "nll_with_idle" else "gate_only",
                 "nll_outcome": nll_outcome,
             }
         )

@@ -37,6 +37,15 @@ SNAPSHOT = {
 
 
 class JsonTargetSnapshotTests(unittest.TestCase):
+    def test_qubit_properties_round_trip(self):
+        from routing_benchmark.target_snapshot import snapshot_qubit_properties, target_from_json_snapshot
+
+        coherence = [{"t1": 1e-4 + q * 1e-6, "t2": 8e-5, "frequency": 5e9} for q in range(4)]
+        target = target_from_json_snapshot({**SNAPSHOT["target"], "qubit_properties": coherence})
+        self.assertAlmostEqual(target.qubit_properties[2].t1, 1.02e-4)
+        self.assertEqual(snapshot_qubit_properties(target), coherence)
+        self.assertIsNone(target_from_json_snapshot(SNAPSHOT["target"]).qubit_properties)
+
     def test_rebuilds_standard_operations_with_calibration(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "snapshot.json"

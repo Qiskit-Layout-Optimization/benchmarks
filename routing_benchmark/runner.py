@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import importlib.metadata
+from importlib.util import find_spec
 import json
 import os
 import re
@@ -231,6 +233,12 @@ def main() -> None:
             key: os.environ.get(key)
             for key in ("QISKIT_GLASGOW_EXECUTABLE", "QISKIT_GLASGOW_TIMEOUT", "QISKIT_GLASGOW_MAX_SOLUTIONS", "RAYON_NUM_THREADS")
         }
+    # Plugin builds with a Glasgow search time limit (and VF2 fallback) record the limit in
+    # force, so runs made with and without it are never resumed into one another.
+    if "glasgow" in algorithms and find_spec("glasgow_module") is not None:
+        default_time_limit = getattr(importlib.import_module("glasgow_module"), "_default_time_limit", None)
+        if default_time_limit is not None:
+            config["glasgow_time_limit_seconds"] = str(default_time_limit())
 
     created_at = datetime.now(timezone.utc)
     run_dir = (args.output or Path("results") / created_at.strftime("run-%Y%m%dT%H%M%SZ")).resolve()
