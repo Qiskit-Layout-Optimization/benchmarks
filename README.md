@@ -192,6 +192,47 @@ changing parameters or rerunning timed-out cases.
 
 Run the software tests with `python -m unittest discover -s tests -v`.
 
+## Combining seeds
+
+Repeat a layout run with several `--compiler-seed` values, then aggregate the run
+folders. Runs are grouped by target, and each solver is paired with VF2 per mode,
+circuit and seed:
+
+```sh
+python -m routing_benchmark.aggregate results/final-seed*-nighthawk --output results/final-aggregate-nighthawk
+```
+
+A pair is scored by operations on dead hardware first, then NLL on live hardware.
+Circuits are the statistical unit: the summary reports better, tied and worse
+circuits, a sign test, the mean relative NLL change with a bootstrap 95%
+interval, seed consistency, and the same split by width. `pairs.csv` and
+`circuits.csv` hold the detail. Passing two runs with the same target and seed
+is an error.
+
+## Hardware check (optional, uses QPU time)
+
+`hardware/mirror_experiment.py` tests whether lower predicted NLL means higher
+measured success. It compiles mirror circuits (C, a barrier, then C⁻¹), whose
+ideal output is all zeros, under each layout configuration and a
+calibration-blind control. It then measures P(0…0) on the device:
+
+```sh
+python -m hardware.mirror_experiment prepare --backend ibm_rensselaer --output results/hw-mirror-YYYYMMDD
+python -m hardware.mirror_experiment submit --output results/hw-mirror-YYYYMMDD        # dry run
+python -m hardware.mirror_experiment submit --output results/hw-mirror-YYYYMMDD --yes  # sends jobs
+python -m hardware.mirror_experiment collect --output results/hw-mirror-YYYYMMDD
+```
+
+`prepare` reads only backend metadata. `--target-snapshot` runs it fully offline.
+Submit soon after preparing, because calibration drifts.
+
+By default every circuit runs twice: once with dynamical decoupling (DD) off and
+once with IBM Runtime's DD on. The two arms alternate job by job in one Batch.
+`--dd-arms off` keeps the old DD-off-only experiment (half the QPU time), and
+`--dd-sequence` picks the DD sequence (`XX`, `XpXm` or `XY4`). `summary.json`
+reports each arm separately. Its `dd_effect` section gives the paired DD-on
+minus DD-off success, and whether the gain grows with predicted idle error.
+
 ## Archived results and sources
 
 [The compact results archive](report/benchmark_results.json) records **18 runs,
