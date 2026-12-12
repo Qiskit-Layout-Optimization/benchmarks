@@ -58,6 +58,22 @@ def availability(name: str, *, team_plugin: bool = False) -> Availability:
             return Availability(name, False, "QISKIT_VF3_EXECUTABLE is unavailable", value)
         return Availability(name, True, "External VF3 adapter is available", value)
 
+    if name == "vf3_standard":
+        if team_plugin:
+            from importlib.util import find_spec
+
+            available = find_spec("vf3_standard_module") is not None
+            return Availability(
+                name,
+                available,
+                "Team VF3 standard plugin" if available else "Team VF3 standard plugin is missing",
+            )
+        return Availability(
+            name,
+            False,
+            "Standard VF3 runs only through the team plugin pipeline; no VF3 result was fabricated",
+        )
+
     return Availability(name, False, f"Unknown algorithm: {name}")
 
 

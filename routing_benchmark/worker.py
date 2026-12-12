@@ -237,10 +237,10 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
                 key = str(key)
                 if key.startswith(("VF2", "VF3", "Glasgow")):
                     trace["properties"][key] = _json_value(value)
-            if pass_name in {"VF2PostLayout", "GlasgowPostLayout", "VF3PostLayout"}:
+            if pass_name in {"VF2PostLayout", "GlasgowPostLayout", "VF3PostLayout", "VF3StandardPostLayout"}:
                 stop_reason = _status_token(property_set.get(f"{pass_name}_stop_reason"))
                 # The plugin post-layout passes record ``<pass>_found``, not a stop reason.
-                if team and pass_name in {"GlasgowPostLayout", "VF3PostLayout"}:
+                if team and pass_name in {"GlasgowPostLayout", "VF3PostLayout", "VF3StandardPostLayout"}:
                     stop_reason = team_trace["post_events"][-1]["status"]
                 trace["post_events"].append({
                     "pass": pass_name,
@@ -310,21 +310,25 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         "vf2": "VF2Layout_stop_reason",
         "glasgow": "GlasgowLayout_stop_reason",
         "vf3": "VF3Layout_stop_reason",
+        "vf3_standard": "VF3StandardLayout_stop_reason",
     }[initial_method]
     post_key = {
         "vf2": "VF2PostLayout_stop_reason",
         "glasgow": "GlasgowPostLayout_stop_reason",
         "vf3": "VF3PostLayout_stop_reason",
+        "vf3_standard": "VF3StandardPostLayout_stop_reason",
     }[post_method]
     expected_initial_pass = {
         "vf2": "VF2Layout",
         "glasgow": "GlasgowLayout",
         "vf3": "VF3Layout",
+        "vf3_standard": "VF3StandardLayout",
     }[initial_method]
     expected_post_pass = {
         "vf2": "VF2PostLayout",
         "glasgow": "GlasgowPostLayout",
         "vf3": "VF3PostLayout",
+        "vf3_standard": "VF3StandardPostLayout",
     }[post_method]
     post_events = [event for event in trace["post_events"] if event["pass"] == expected_post_pass]
 

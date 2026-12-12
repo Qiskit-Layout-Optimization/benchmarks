@@ -16,9 +16,12 @@ This harness measures four pipelines at optimization_level=3:
         GlasgowLayout + GlasgowPostLayout
 
 ``build_pipeline`` also accepts the VF3 configurations in ``VF3_CONFIGS``
-(``vf3_vf2``, ``vf2_vf3``, ``vf3_vf3``), which need the ``vf3_module`` plugin.
-They are not part of the default sweep below; ``routing_benchmark.runner``
-selects them with ``--algorithms vf3``.
+(``vf3_vf2``, ``vf2_vf3``, ``vf3_vf3``), which need the ``vf3_module`` plugin,
+and the standard-VF3 configurations in ``VF3_STANDARD_CONFIGS``
+(``vf3_standard_vf2``, ``vf2_vf3_standard``, ``vf3_standard_vf3_standard``),
+which need the ``vf3_standard_module`` plugin.  They are not part of the
+default sweep below; ``routing_benchmark.runner`` selects them with
+``--algorithms vf3`` or ``--algorithms vf3_standard``.
 
 The same transpiler seeds are used for all four configurations.  Results are
 aggregated by circuit and configuration across transpiler seeds; the raw
@@ -73,17 +76,43 @@ VF3_CONFIGS = (
     "vf2_vf3",
     "vf3_vf3",
 )
+VF3_STANDARD_CONFIGS = (
+    "vf3_standard_vf2",
+    "vf2_vf3_standard",
+    "vf3_standard_vf3_standard",
+)
 
 # Pass names of each solver, and the plugin module defining its stop-reason enum.
-LAYOUT_PASS = {"vf2": "VF2Layout", "glasgow": "GlasgowLayout", "vf3": "VF3Layout"}
-POST_LAYOUT_PASS = {"vf2": "VF2PostLayout", "glasgow": "GlasgowPostLayout", "vf3": "VF3PostLayout"}
-PLUGIN_MODULE = {"glasgow": "glasgow_module", "vf3": "vf3_module"}
+LAYOUT_PASS = {
+    "vf2": "VF2Layout",
+    "glasgow": "GlasgowLayout",
+    "vf3": "VF3Layout",
+    "vf3_standard": "VF3StandardLayout",
+}
+POST_LAYOUT_PASS = {
+    "vf2": "VF2PostLayout",
+    "glasgow": "GlasgowPostLayout",
+    "vf3": "VF3PostLayout",
+    "vf3_standard": "VF3StandardPostLayout",
+}
+PLUGIN_MODULE = {
+    "glasgow": "glasgow_module",
+    "vf3": "vf3_module",
+    "vf3_standard": "vf3_standard_module",
+}
 
 
 def configuration_solvers(configuration: str) -> tuple[str, str]:
-    """(layout solver, post-layout solver) of a configuration name."""
-    layout_solver, post_solver = configuration.split("_")
-    return layout_solver, post_solver
+    """(layout solver, post-layout solver) of a configuration name.
+
+    Solver names may themselves contain an underscore (``vf3_standard``), so
+    split at the underscore that leaves a known solver on both sides.
+    """
+    for layout_solver in LAYOUT_PASS:
+        post_solver = configuration.removeprefix(f"{layout_solver}_")
+        if post_solver != configuration and post_solver in POST_LAYOUT_PASS:
+            return layout_solver, post_solver
+    raise ValueError(f"Unknown configuration: {configuration}")
 
 RAW_FIELDS = [
     "timestamp_utc",
@@ -152,7 +181,11 @@ class LayoutStopReasonBridge(AnalysisPass):
     def __init__(self, direction: str):
         super().__init__()
         source, _, destination = direction.partition("_to_")
-        if {source, destination} not in ({"vf2", "glasgow"}, {"vf2", "vf3"}):
+        if {source, destination} not in (
+            {"vf2", "glasgow"},
+            {"vf2", "vf3"},
+            {"vf2", "vf3_standard"},
+        ):
             raise ValueError(direction)
         self.direction = direction
         self.source = source
@@ -189,7 +222,7 @@ def build_pipeline(target, transpiler_seed: int, configuration: str):
     factorial cell.
     """
 
-    if configuration not in CONFIGS + VF3_CONFIGS:
+    if configuration not in CONFIGS + VF3_CONFIGS + VF3_STANDARD_CONFIGS:
         raise ValueError(f"Unknown configuration: {configuration}")
 
     stock = generate_preset_pass_manager(

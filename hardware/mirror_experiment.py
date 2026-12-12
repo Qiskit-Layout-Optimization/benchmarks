@@ -193,7 +193,8 @@ def prepare(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     configs = tuple(args.configs.split(","))
     team = load_team_benchmark(TEAM_BENCHMARK)
-    unknown = [c for c in configs if c != BLIND and c not in team.CONFIGS + team.VF3_CONFIGS]
+    known = team.CONFIGS + team.VF3_CONFIGS + team.VF3_STANDARD_CONFIGS
+    unknown = [c for c in configs if c != BLIND and c not in known]
     if unknown:
         raise SystemExit(f"Unknown configurations: {unknown}")
 

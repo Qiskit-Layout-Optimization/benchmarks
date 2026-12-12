@@ -78,30 +78,45 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("no VF3Layout", result["algorithm_availability"]["reason"])
 
 
-    def test_vf3_plugin_through_team_pipeline(self):
+    def _check_plugin_through_team_pipeline(self, algorithm, module, layout_pass, post_layout_pass, reason):
         from importlib.util import find_spec
 
-        if find_spec("vf3_module") is None:
-            self.skipTest("vf3_module plugin is not installed")
+        if find_spec(module) is None:
+            self.skipTest(f"{module} plugin is not installed")
         script = Path(__file__).resolve().parents[1] / "benchmark_vf2_glasgow_ibm.py"
         for mode, expected_initial, expected_post in (
-            ("initial", "VF3Layout", "VF2PostLayout"),
-            ("post", "VF2Layout", "VF3PostLayout"),
+            ("initial", layout_pass, "VF2PostLayout"),
+            ("post", "VF2Layout", post_layout_pass),
         ):
             with self.subTest(mode=mode):
                 result = run_case({
-                    "case_id": f"vf3-{mode}", "mode": mode, "algorithm": "vf3",
+                    "case_id": f"{algorithm}-{mode}", "mode": mode, "algorithm": algorithm,
                     "circuit_spec": {"family": "star", "size": 8, "seed": 7},
                     "compiler_seed": 42, "synthetic_heavy_hex": 3, "validate_compilation": True,
                     "team_benchmark": str(script),
                 })
                 self.assertEqual(result["status"], "completed", result.get("error"))
-                self.assertEqual(result["algorithm_availability"]["reason"], "Team VF3 plugin")
+                self.assertEqual(result["algorithm_availability"]["reason"], reason)
                 self.assertTrue(result["initial_pass_executed"])
                 self.assertIn(expected_initial, result["pass_trace"])
                 self.assertIn(expected_post, result["pass_trace"])
+                self.assertTrue(result["post_events"])
                 self.assertEqual(result["validation"]["target_legality"], "passed")
                 self.assertGreater(result["error_metrics"]["nll"], 0.0)
+
+    def test_vf3_plugin_through_team_pipeline(self):
+        self._check_plugin_through_team_pipeline(
+            "vf3", "vf3_module", "VF3Layout", "VF3PostLayout", "Team VF3 plugin"
+        )
+
+    def test_vf3_standard_plugin_through_team_pipeline(self):
+        self._check_plugin_through_team_pipeline(
+            "vf3_standard",
+            "vf3_standard_module",
+            "VF3StandardLayout",
+            "VF3StandardPostLayout",
+            "Team VF3 standard plugin",
+        )
 
 if __name__ == "__main__":
     unittest.main()

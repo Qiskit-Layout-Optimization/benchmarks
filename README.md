@@ -85,12 +85,32 @@ python -m routing_benchmark.analyze results/layout-200-vf3
 Each candidate is compared with VF2: Glasgow in `comparisons.csv`, VF3 in
 `comparisons_vf3.csv`, and `findings.json` lists VF3 under `candidates`.
 
+To add standard VF3 (`vf3_standard`), move the plugins checkout to the commit
+that adds it, reinstall the plugin the same way, and add `vf3_standard` to
+`--algorithms`. That commit still includes `glasgow` and `vf3`, so one run can
+compare all of them:
+
+```sh
+git -C .deps/plugins checkout --detach 2b0ea8aca994d859856d63a980a1bc3c45343392
+GLASGOW_SOLVER_DIR="$PWD/.deps/glasgow-subgraph-solver" VF3LIB_DIR="$PWD/.deps/vf3lib" \
+  python -m pip install --no-build-isolation --no-deps ./.deps/plugins
+python -m routing_benchmark.runner \
+  --synthetic-heavy-hex 11 --circuit pauli_two_design:200 \
+  --algorithms vf2,vf3,vf3_standard --modes initial,post --validate \
+  --case-timeout 90 --output results/layout-200-vf3-standard
+python -m routing_benchmark.analyze results/layout-200-vf3-standard
+```
+
+Standard VF3 is compared with VF2 in `comparisons_vf3_standard.csv`, and
+`findings.json` lists it under `candidates`.
+
 For a stock VF2-only baseline, pass `--algorithms vf2`. Each two-solver run
 writes `comparisons.csv` with input depth, final depth, two-qubit operations,
 explicit routing SWAPs, timings, and validation status. The legacy entry point
 `benchmark_vf2_glasgow_ibm.py` remains available and compares all four
 initial/post-layout combinations. Its `build_pipeline` also accepts `vf3_vf2`,
-`vf2_vf3` and `vf3_vf3`.
+`vf2_vf3` and `vf3_vf3`, and the standard-VF3 equivalents `vf3_standard_vf2`,
+`vf2_vf3_standard` and `vf3_standard_vf3_standard`.
 
 ## Circuit sources
 
